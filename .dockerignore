@@ -2,3 +2,10 @@ infrastructure
 node_modules
 tools
 dist
+.git
+**/.env
+**/*.env
+**/.npmrc
+dist_testo
+xr-generated
+xr-generate-rest-doc
