@@ -58,7 +58,6 @@ export class UserAdminController {
         if (full._id == null) {
             throw 'id gereklidir';
         }
-        console.info(full);
         return await this.userService.editUserFullInformation(full);
     }
 

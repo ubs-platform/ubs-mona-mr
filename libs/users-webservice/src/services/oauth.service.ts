@@ -1,6 +1,16 @@
-import { Injectable } from '@nestjs/common';
-import { InjectModel } from '@nestjs/mongoose';
-import { Model } from 'mongoose';
+import { Inject, Injectable } from '@nestjs/common';
+import {
+    OAUTH_LOGIN_SESSION_REPOSITORY,
+    USER_OAUTH_LINK_REPOSITORY,
+    USER_REPOSITORY,
+} from '@ubs-platform/users-repository';
+import type {
+    IOAuthLoginSessionModel,
+    IOAuthLoginSessionRepository,
+    IUserModel,
+    IUserOAuthLinkRepository,
+    IUserRepository,
+} from '@ubs-platform/users-repository';
 import {
     ErrorInformations,
     OAuthCompleteRegistrationDTO,
@@ -9,11 +19,6 @@ import {
     OAuthPrefillDTO,
     UBSUsersErrorConsts,
 } from '@ubs-platform/users-common';
-import {
-    OAuthLoginSession,
-    User,
-    UserOAuthLink,
-} from '@ubs-platform/users-entity-mongo';
 import { OAuthProviderRegistry } from '../oauth/oauth-provider-registry';
 import { OAuthIdentity } from '../oauth/oauth-provider';
 import { CryptoOp } from '../util/crypto-op';
@@ -36,11 +41,11 @@ const MAX_LINK_ATTEMPTS = 5;
 @Injectable()
 export class OAuthService {
     constructor(
-        @InjectModel(User.name) private userModel: Model<User>,
-        @InjectModel(UserOAuthLink.name)
-        private linkModel: Model<UserOAuthLink>,
-        @InjectModel(OAuthLoginSession.name)
-        private sessionModel: Model<OAuthLoginSession>,
+        @Inject(USER_REPOSITORY) private users: IUserRepository,
+        @Inject(USER_OAUTH_LINK_REPOSITORY)
+        private links: IUserOAuthLinkRepository,
+        @Inject(OAUTH_LOGIN_SESSION_REPOSITORY)
+        private sessions: IOAuthLoginSessionRepository,
         private providers: OAuthProviderRegistry,
         private userService: UserService,
         private authService: AuthService,
@@ -56,20 +61,20 @@ export class OAuthService {
     ): Promise<OAuthLoginResultDTO> {
         const identity = await this.verify(providerName, credential);
 
-        const link = await this.linkModel.findOne({
-            provider: identity.provider,
-            subject: identity.subject,
-        });
+        const link = await this.links.findByProviderSubject(
+            identity.provider,
+            identity.subject,
+        );
         if (link) {
-            const user = await this.userModel.findById(link.userId);
+            const user = await this.users.findById(link.userId);
             if (user) {
                 this.assertCanLogin(user);
                 link.lastLoginAt = new Date();
-                await link.save();
+                await this.links.save(link);
                 return await this.loggedIn(identity.provider, user._id);
             }
             // The user was deleted; drop the orphaned link and continue.
-            await link.deleteOne();
+            await this.links.deleteById(link._id);
         }
 
         if (!identity.email || !identity.emailVerified) {
@@ -79,10 +84,8 @@ export class OAuthService {
             );
         }
 
-        const existing = await this.userModel.findOne({
-            primaryEmail: identity.email,
-        });
-        const session = await this.sessionModel.create({
+        const existing = await this.users.findOneByEmail(identity.email);
+        const session = await this.sessions.create({
             provider: identity.provider,
             subject: identity.subject,
             email: identity.email,
@@ -134,7 +137,7 @@ export class OAuthService {
             roles: [],
         });
         await this.createLink(user.id, session);
-        await session.deleteOne();
+        await this.sessions.deleteById(session._id);
         return await this.loggedIn(session.provider, user.id);
     }
 
@@ -144,27 +147,22 @@ export class OAuthService {
     ): Promise<OAuthLoginResultDTO> {
         // Count the attempt before checking the password so parallel requests
         // cannot exceed the limit.
-        const session = await this.sessionModel.findOneAndUpdate(
-            {
-                _id: key,
-                existingUserId: { $exists: true },
-                expireAfter: { $gt: new Date() },
-            },
-            { $inc: { linkAttempts: 1 } },
-            { new: true },
+        const session = await this.sessions.incrementLinkAttempt(
+            key,
+            new Date(),
         );
         if (!session) {
             throw this.sessionNotFound();
         }
         if (session.linkAttempts > MAX_LINK_ATTEMPTS) {
-            await session.deleteOne();
+            await this.sessions.deleteById(session._id);
             throw new ErrorInformations(
                 UBSUsersErrorConsts.OAUTH_TOO_MANY_ATTEMPTS,
                 'Too many wrong passwords; sign in with the provider again.',
             );
         }
 
-        const user = await this.userModel.findById(session.existingUserId);
+        const user = await this.users.findById(session.existingUserId);
         const passwordMatches =
             !!user?.passwordEncyripted &&
             !!password &&
@@ -178,14 +176,12 @@ export class OAuthService {
         this.assertCanLogin(user);
 
         await this.createLink(user._id, session);
-        await session.deleteOne();
+        await this.sessions.deleteById(session._id);
         return await this.loggedIn(session.provider, user._id);
     }
 
     async listLinks(userId: string): Promise<OAuthLinkDTO[]> {
-        const links = await this.linkModel
-            .find({ userId: String(userId) })
-            .sort({ linkedAt: 1 });
+        const links = await this.links.listForUser(String(userId));
         return links.map((l) => ({
             id: l._id.toString(),
             provider: l.provider,
@@ -202,10 +198,10 @@ export class OAuthService {
         credential: string,
     ): Promise<OAuthLinkDTO[]> {
         const identity = await this.verify(providerName, credential);
-        const existing = await this.linkModel.findOne({
-            provider: identity.provider,
-            subject: identity.subject,
-        });
+        const existing = await this.links.findByProviderSubject(
+            identity.provider,
+            identity.subject,
+        );
         if (existing) {
             if (existing.userId !== String(userId)) {
                 throw new ErrorInformations(
@@ -220,28 +216,25 @@ export class OAuthService {
     }
 
     async unlink(userId: string, linkId: string): Promise<OAuthLinkDTO[]> {
-        const link = await this.linkModel.findOne({
-            _id: linkId,
-            userId: String(userId),
-        });
+        const link = await this.links.findForUser(linkId, String(userId));
         if (!link) {
             throw new ErrorInformations(
                 UBSUsersErrorConsts.OAUTH_LINK_NOTFOUND,
                 'Link not found.',
             );
         }
-        const user = await this.userModel.findById(userId);
-        const otherLinks = await this.linkModel.countDocuments({
-            userId: String(userId),
-            _id: { $ne: link._id },
-        });
+        const user = await this.users.findById(userId);
+        const otherLinks = await this.links.countForUserExcept(
+            String(userId),
+            link._id,
+        );
         if (!user?.passwordEncyripted && otherLinks === 0) {
             throw new ErrorInformations(
                 UBSUsersErrorConsts.OAUTH_LAST_LOGIN_METHOD,
                 'Set a password before removing your only sign-in method.',
             );
         }
-        await link.deleteOne();
+        await this.links.deleteById(link._id);
         return this.listLinks(userId);
     }
 
@@ -268,10 +261,7 @@ export class OAuthService {
     }
 
     private async findSession(key: string) {
-        const session = await this.sessionModel.findOne({
-            _id: key,
-            expireAfter: { $gt: new Date() },
-        });
+        const session = await this.sessions.findActive(key, new Date());
         if (!session) {
             throw this.sessionNotFound();
         }
@@ -282,7 +272,7 @@ export class OAuthService {
         userId: any,
         identity: Pick<OAuthIdentity, 'provider' | 'subject' | 'email'>,
     ) {
-        await this.linkModel.create({
+        await this.links.create({
             userId: String(userId),
             provider: identity.provider,
             subject: identity.subject,
@@ -292,7 +282,7 @@ export class OAuthService {
         });
     }
 
-    private assertCanLogin(user: User) {
+    private assertCanLogin(user: IUserModel) {
         if (!user.active || user.suspended) {
             throw new ErrorInformations(
                 UBSUsersErrorConsts.USER_INACTIVE,
@@ -313,7 +303,7 @@ export class OAuthService {
     }
 
     private async pending(
-        session: OAuthLoginSession,
+        session: IOAuthLoginSessionModel,
     ): Promise<OAuthLoginResultDTO> {
         const prefill: OAuthPrefillDTO = {
             email: session.email,
@@ -350,7 +340,7 @@ export class OAuthService {
         const base = (cleaned || 'user').slice(0, 11);
         let candidate = base;
         for (let i = 0; i < 10; i++) {
-            if (!(await this.userModel.exists({ username: candidate }))) {
+            if (!(await this.users.existsByUsername(candidate))) {
                 return candidate;
             }
             candidate = `${base}${Math.floor(1000 + Math.random() * 9000)}`;

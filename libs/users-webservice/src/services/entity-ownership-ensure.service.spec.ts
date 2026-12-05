@@ -1,7 +1,10 @@
 /// <reference types="jest" />
 import { Test } from '@nestjs/testing';
-import { getModelToken } from '@nestjs/mongoose';
-import { EntityOwnership, EntityOwnershipGroup } from '@ubs-platform/users-entity-mongo';
+import { MongoEntityOwnershipRepository } from '@ubs-platform/users-entity-mongo';
+import {
+    ENTITY_OWNERSHIP_GROUP_REPOSITORY,
+    ENTITY_OWNERSHIP_REPOSITORY,
+} from '@ubs-platform/users-repository';
 import { EntityOwnershipDTO } from '@ubs-platform/users-common';
 import { EntityOwnershipService } from './entity-ownership.service';
 import { EntityOwnershipMapper } from '../mapper/entity-ownership.mapper';
@@ -20,8 +23,8 @@ describe('Acknowledged team ownership', () => {
         model.findOne.mockReturnValue({ exec: async () => input });
         const module = await Test.createTestingModule({ providers: [
             EntityOwnershipService,
-            { provide: getModelToken(EntityOwnership.name), useValue: model },
-            { provide: getModelToken(EntityOwnershipGroup.name), useValue: {} },
+            { provide: ENTITY_OWNERSHIP_REPOSITORY, useFactory: () => new MongoEntityOwnershipRepository(model as never) },
+            { provide: ENTITY_OWNERSHIP_GROUP_REPOSITORY, useValue: {} },
             { provide: EntityOwnershipMapper, useValue: {} },
             { provide: UserService, useValue: {} },
         ] }).compile();

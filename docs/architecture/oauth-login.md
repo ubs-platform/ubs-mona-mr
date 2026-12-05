@@ -19,6 +19,8 @@ The frontend obtains a provider credential (a Google Identity Services ID token)
 
 ## Data
 
+Both are stored through `USER_OAUTH_LINK_REPOSITORY` and `OAUTH_LOGIN_SESSION_REPOSITORY` (see `users-persistence.md`).
+
 - `UserOAuthLink`: `userId`, `provider`, `subject`, `email`, timestamps. Unique on `(provider, subject)`; a user may hold several links. Look users up by `subject`, never by e-mail, once linked.
 - `OAuthLoginSession`: the verified identity awaiting registration or linking. Expires after 15 minutes (TTL index), is single-use, and allows five password attempts. Clients only hold its key; e-mail and subject are read from the session, never from the request.
 

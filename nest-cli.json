@@ -469,6 +469,15 @@
         "tsConfigPath": "libs/users-roles/tsconfig.lib.json"
       }
     },
+    "users-repository": {
+      "type": "library",
+      "root": "libs/users-repository",
+      "entryFile": "index",
+      "sourceRoot": "libs/users-repository/src",
+      "compilerOptions": {
+        "tsConfigPath": "libs/users-repository/tsconfig.lib.json"
+      }
+    },
     "users-webservice": {
       "type": "library",
       "root": "libs/users-webservice",

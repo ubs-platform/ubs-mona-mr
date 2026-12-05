@@ -1,6 +1,7 @@
 import { Capability } from "@ubs-platform/users-common";
+import type { IGroupEntityCapability } from "@ubs-platform/users-repository";
 
-export class EntityOwnershipGroupEntityCapability {
+export class EntityOwnershipGroupEntityCapability implements IGroupEntityCapability {
     entityGroup!: string;
     entityName!: string;
     capabilities: Capability[] = [];

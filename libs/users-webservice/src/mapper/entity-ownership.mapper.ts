@@ -1,14 +1,15 @@
 import { EntityOwnershipDTO } from '@ubs-platform/users-common';
-import { EntityOwnership } from '@ubs-platform/users-entity-mongo';
-import { Injectable } from '@nestjs/common';
-import { InjectModel } from '@nestjs/mongoose';
-import { Model } from 'mongoose';
-import e from 'express';
+import { Inject, Injectable } from '@nestjs/common';
+import {
+    ENTITY_OWNERSHIP_REPOSITORY,
+    type IEntityOwnershipModel as EntityOwnership,
+    type IEntityOwnershipRepository,
+} from '@ubs-platform/users-repository';
 @Injectable()
 export class EntityOwnershipMapper {
     constructor(
-        @InjectModel(EntityOwnership.name)
-        private model: Model<EntityOwnership>,
+        @Inject(ENTITY_OWNERSHIP_REPOSITORY)
+        private repository: IEntityOwnershipRepository,
     ) {}
     toDto(entityOwnership: EntityOwnership) {
         return {
@@ -25,7 +26,7 @@ export class EntityOwnershipMapper {
     }
 
     toEntity(entityOwnership: EntityOwnershipDTO) {
-        return new this.model({
+        return this.repository.newModel({
             entityGroup: entityOwnership.entityGroup,
             entityId: entityOwnership.entityId,
             entityName: entityOwnership.entityName,

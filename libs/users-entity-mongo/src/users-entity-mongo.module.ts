@@ -9,6 +9,45 @@ import { EntityOwnershipGroup, EntityOwnershipGroupSchema } from './entity-owner
 import { EntityOwnershipGroupInvitation, EntityOwnershipGroupInvitationSchema } from './entity-ownership-group-invitation.schema';
 import { UserOAuthLink, UserOAuthLinkSchema } from './user-oauth-link.schema';
 import { OAuthLoginSession, OAuthLoginSessionSchema } from './oauth-login-session.schema';
+import {
+  EMAIL_CHANGE_REQUEST_REPOSITORY,
+  OAUTH_LOGIN_SESSION_REPOSITORY,
+  PW_RESET_REQUEST_REPOSITORY,
+  USER_OAUTH_LINK_REPOSITORY,
+  USER_CANDIDATE_REPOSITORY,
+  USER_REPOSITORY,
+  ENTITY_OWNERSHIP_REPOSITORY,
+  ENTITY_OWNERSHIP_GROUP_REPOSITORY,
+  ENTITY_OWNERSHIP_GROUP_INVITATION_REPOSITORY,
+} from '@ubs-platform/users-repository';
+import { MongoEntityOwnershipRepository } from './entity-ownership.repository.mongo';
+import {
+  MongoEntityOwnershipGroupInvitationRepository,
+  MongoEntityOwnershipGroupRepository,
+} from './entity-ownership-group.repository.mongo';
+import { MongoUserRepository } from './user.repository.mongo';
+import { MongoUserCandidateRepository } from './user-candidate.repository.mongo';
+import { MongoEmailChangeRequestRepository } from './email-change-request.repository.mongo';
+import { MongoPwResetRequestRepository } from './pw-reset-request.repository.mongo';
+import {
+  MongoOAuthLoginSessionRepository,
+  MongoUserOAuthLinkRepository,
+} from './oauth.repository.mongo';
+
+const REPOSITORIES = [
+  { provide: USER_REPOSITORY, useClass: MongoUserRepository },
+  { provide: USER_CANDIDATE_REPOSITORY, useClass: MongoUserCandidateRepository },
+  { provide: EMAIL_CHANGE_REQUEST_REPOSITORY, useClass: MongoEmailChangeRequestRepository },
+  { provide: PW_RESET_REQUEST_REPOSITORY, useClass: MongoPwResetRequestRepository },
+  { provide: USER_OAUTH_LINK_REPOSITORY, useClass: MongoUserOAuthLinkRepository },
+  { provide: OAUTH_LOGIN_SESSION_REPOSITORY, useClass: MongoOAuthLoginSessionRepository },
+  { provide: ENTITY_OWNERSHIP_REPOSITORY, useClass: MongoEntityOwnershipRepository },
+  { provide: ENTITY_OWNERSHIP_GROUP_REPOSITORY, useClass: MongoEntityOwnershipGroupRepository },
+  {
+    provide: ENTITY_OWNERSHIP_GROUP_INVITATION_REPOSITORY,
+    useClass: MongoEntityOwnershipGroupInvitationRepository,
+  },
+];
 
 @Module({
   imports: [
@@ -24,6 +63,7 @@ import { OAuthLoginSession, OAuthLoginSessionSchema } from './oauth-login-sessio
       { name: OAuthLoginSession.name, schema: OAuthLoginSessionSchema },
     ]),
   ],
-  exports: [MongooseModule],
+  providers: REPOSITORIES,
+  exports: REPOSITORIES.map((r) => r.provide),
 })
 export class UsersEntityMongoModule {}

@@ -1,8 +1,6 @@
 import { HttpException, Inject, Injectable } from '@nestjs/common';
-import { InjectModel } from '@nestjs/mongoose';
-import { Model } from 'mongoose';
-import { User } from '@ubs-platform/users-entity-mongo';
-import { PwResetRequest } from '@ubs-platform/users-entity-mongo';
+import { PW_RESET_REQUEST_REPOSITORY } from '@ubs-platform/users-repository';
+import type { IPwResetRequestRepository } from '@ubs-platform/users-repository';
 import { UserService } from './user.service';
 import { ClientKafka, ClientProxy } from '@nestjs/microservices';
 import { EmailDto } from '../dto/email.dto';
@@ -16,29 +14,20 @@ import { Cron } from '@nestjs/schedule';
 export class PasswordResetService {
     constructor(
         private uservice: UserService,
-        @InjectModel(PwResetRequest.name)
-        private passwordResetModel: Model<PwResetRequest>,
+        @Inject(PW_RESET_REQUEST_REPOSITORY)
+        private requests: IPwResetRequestRepository,
         private emailService: EmailService,
     ) {
         // this.eventClient.subscribeToResponseOf('email-reset.reply');
     }
 
     async has(id: any) {
-        return (
-            (await this.passwordResetModel.countDocuments({
-                _id: id,
-                expireAfter: {
-                    $gt: new Date(),
-                },
-            })) > 0
-        );
+        return (await this.requests.findActive(id, new Date())) != null;
     }
 
     @Cron('* */5 * * * *')
     async handleCron() {
-        await this.passwordResetModel.deleteMany({
-            expireAfter: { $lt: new Date().toISOString() },
-        });
+        await this.requests.deleteExpired(new Date());
     }
 
     public async insertNewRequest(username: string, origin?: string) {
@@ -48,51 +37,22 @@ export class PasswordResetService {
             login: username,
             password: '',
         });
-        await this.passwordResetModel
-            .deleteMany({
-                //@ts-ignore
-                $or: [
-                    {
-                        expireAfter: {
-                            //removing older requests
-                            $lt: new Date(),
-                        },
-                    },
-                    u?.id
-                        ? {
-                              userId: u.id,
-                          }
-                        : null,
-                ].filter((a) => a),
-            })
-            .exec();
+        // Removes expired requests and older requests of this user.
+        await this.requests.deleteExpiredOrForUser(new Date(), u?.id);
         if (u) {
-            console.info(u);
-
             const exp = new Date();
             exp.setMinutes(exp.getMinutes() + EXPIRE_AFTER);
-            let ech = new this.passwordResetModel();
-            ech.expireAfter = exp;
-            ech.userId = u.id;
-            ech = await ech.save();
+            const ech = await this.requests.create(u.id, exp);
             // return { approveId: ech.id };
             this.sendChangePwLink(u, origin!, ech._id);
         }
     }
 
     public async approve(pwResetId: string, newPassword: string) {
-        const exist = await this.passwordResetModel.findOne({
-            _id: pwResetId,
-            expireAfter: {
-                // checking is not past
-                $gt: new Date(),
-            },
-        });
-        console.info('Current email change refresh', exist);
+        const exist = await this.requests.findActive(pwResetId, new Date());
         if (exist) {
-            console.info(exist.userId);
             await this.uservice.changePasswordForgor(exist.userId, newPassword);
-            await this.passwordResetModel.deleteOne({ _id: exist.id });
+            await this.requests.deleteById(exist._id);
             // await this.sendPasswordChangedMail(exist.userId);
         } else {
             throw new HttpException('No records found', 404);

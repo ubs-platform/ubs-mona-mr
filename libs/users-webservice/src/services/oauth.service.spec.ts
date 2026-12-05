@@ -13,39 +13,37 @@ const identity: OAuthIdentity = {
     surname: 'Veli',
 };
 
-function doc<T extends object>(fields: T) {
-    return {
-        ...fields,
-        save: jest.fn(),
-        deleteOne: jest.fn(),
-    } as T & { save: jest.Mock; deleteOne: jest.Mock };
-}
 
 describe('OAuthService', () => {
-    let userModel: any;
-    let linkModel: any;
-    let sessionModel: any;
+    let users: any;
+    let links: any;
+    let sessions: any;
     let provider: { name: string; verify: jest.Mock };
     let userService: any;
     let authService: any;
     let service: OAuthService;
 
     beforeEach(() => {
-        userModel = {
+        users = {
             findById: jest.fn(),
-            findOne: jest.fn().mockResolvedValue(null),
-            exists: jest.fn().mockResolvedValue(null),
+            findOneByEmail: jest.fn().mockResolvedValue(null),
+            existsByUsername: jest.fn().mockResolvedValue(false),
         };
-        linkModel = {
-            findOne: jest.fn().mockResolvedValue(null),
+        links = {
+            findByProviderSubject: jest.fn().mockResolvedValue(null),
             create: jest.fn(),
+            save: jest.fn(),
+            deleteById: jest.fn(),
         };
-        sessionModel = {
-            create: jest.fn(async (fields: any) =>
-                doc({ _id: 'session-1', linkAttempts: 0, ...fields }),
-            ),
-            findOne: jest.fn(),
-            findOneAndUpdate: jest.fn(),
+        sessions = {
+            create: jest.fn(async (fields: any) => ({
+                _id: 'session-1',
+                linkAttempts: 0,
+                ...fields,
+            })),
+            findActive: jest.fn(),
+            incrementLinkAttempt: jest.fn(),
+            deleteById: jest.fn(),
         };
         provider = {
             name: 'google',
@@ -56,9 +54,9 @@ describe('OAuthService', () => {
             issueToken: jest.fn((userId: any) => ({ token: `token-${userId}` })),
         };
         service = new OAuthService(
-            userModel,
-            linkModel,
-            sessionModel,
+            users,
+            links,
+            sessions,
             { find: (name: string) => (name === 'google' ? provider : undefined) } as any,
             userService,
             authService,
@@ -67,9 +65,9 @@ describe('OAuthService', () => {
 
     describe('login', () => {
         it('logs in a linked account', async () => {
-            const link = doc({ userId: 'u1' });
-            linkModel.findOne.mockResolvedValue(link);
-            userModel.findById.mockResolvedValue({ _id: 'u1', active: true });
+            const link = { userId: 'u1' };
+            links.findByProviderSubject.mockResolvedValue(link);
+            users.findById.mockResolvedValue({ _id: 'u1', active: true });
 
             const result = await service.login('google', 'cred');
 
@@ -78,13 +76,13 @@ describe('OAuthService', () => {
                 provider: 'google',
                 token: 'token-u1',
             });
-            expect(link.save).toHaveBeenCalled();
-            expect(sessionModel.create).not.toHaveBeenCalled();
+            expect(links.save).toHaveBeenCalledWith(link);
+            expect(sessions.create).not.toHaveBeenCalled();
         });
 
         it('refuses a linked account whose user is suspended', async () => {
-            linkModel.findOne.mockResolvedValue(doc({ userId: 'u1' }));
-            userModel.findById.mockResolvedValue({
+            links.findByProviderSubject.mockResolvedValue({ userId: 'u1' });
+            users.findById.mockResolvedValue({
                 _id: 'u1',
                 active: true,
                 suspended: true,
@@ -96,14 +94,14 @@ describe('OAuthService', () => {
         });
 
         it('asks for a password when the e-mail already has a user', async () => {
-            userModel.findOne.mockResolvedValue({ _id: 'u2' });
+            users.findOneByEmail.mockResolvedValue({ _id: 'u2' });
 
             const result = await service.login('google', 'cred');
 
             expect(result.status).toBe('LINK_REQUIRED');
             expect(result.sessionKey).toBe('session-1');
             expect(result.token).toBeUndefined();
-            expect(sessionModel.create).toHaveBeenCalledWith(
+            expect(sessions.create).toHaveBeenCalledWith(
                 expect.objectContaining({ existingUserId: 'u2', subject: 'g-1' }),
             );
         });
@@ -126,7 +124,7 @@ describe('OAuthService', () => {
             await expect(service.login('google', 'cred')).rejects.toMatchObject({
                 key: UBSUsersErrorConsts.OAUTH_EMAIL_NOT_VERIFIED,
             });
-            expect(sessionModel.create).not.toHaveBeenCalled();
+            expect(sessions.create).not.toHaveBeenCalled();
         });
 
         it('reports a credential the provider rejects', async () => {
@@ -154,13 +152,13 @@ describe('OAuthService', () => {
         };
 
         it('creates an active user with the session e-mail and links it', async () => {
-            const session = doc({
+            const session = {
                 _id: 'session-1',
                 provider: 'google',
                 subject: 'g-1',
                 email: 'ali@example.com',
-            });
-            sessionModel.findOne.mockResolvedValue(session);
+            };
+            sessions.findActive.mockResolvedValue(session);
             userService.saveNewUser.mockResolvedValue({ id: 'u3' });
 
             const result = await service.completeRegistration('session-1', form);
@@ -172,15 +170,15 @@ describe('OAuthService', () => {
                     password: 'secret',
                 }),
             );
-            expect(linkModel.create).toHaveBeenCalledWith(
+            expect(links.create).toHaveBeenCalledWith(
                 expect.objectContaining({ userId: 'u3', subject: 'g-1' }),
             );
-            expect(session.deleteOne).toHaveBeenCalled();
+            expect(sessions.deleteById).toHaveBeenCalledWith('session-1');
             expect(result.token).toBe('token-u3');
         });
 
         it('requires a password', async () => {
-            sessionModel.findOne.mockResolvedValue(doc({ email: 'ali@example.com' }));
+            sessions.findActive.mockResolvedValue({ email: 'ali@example.com' });
 
             await expect(
                 service.completeRegistration('session-1', { ...form, password: '' }),
@@ -189,9 +187,10 @@ describe('OAuthService', () => {
         });
 
         it('does not register through a link session', async () => {
-            sessionModel.findOne.mockResolvedValue(
-                doc({ email: 'ali@example.com', existingUserId: 'u2' }),
-            );
+            sessions.findActive.mockResolvedValue({
+                email: 'ali@example.com',
+                existingUserId: 'u2',
+            });
 
             await expect(
                 service.completeRegistration('session-1', form),
@@ -210,68 +209,66 @@ describe('OAuthService', () => {
                 active: true,
                 passwordEncyripted: await CryptoOp.encryptPassword('right'),
             };
-            userModel.findById.mockResolvedValue(user);
+            users.findById.mockResolvedValue(user);
         });
 
         function session(linkAttempts: number) {
-            return doc({
+            return {
                 _id: 'session-1',
                 provider: 'google',
                 subject: 'g-1',
                 email: 'ali@example.com',
                 existingUserId: 'u2',
                 linkAttempts,
-            });
+            };
         }
 
         it('links and logs in with the right password', async () => {
-            const s = session(1);
-            sessionModel.findOneAndUpdate.mockResolvedValue(s);
+            sessions.incrementLinkAttempt.mockResolvedValue(session(1));
 
             const result = await service.linkWithPassword('session-1', 'right');
 
-            expect(linkModel.create).toHaveBeenCalledWith(
+            expect(links.create).toHaveBeenCalledWith(
                 expect.objectContaining({ userId: 'u2', subject: 'g-1' }),
             );
-            expect(s.deleteOne).toHaveBeenCalled();
+            expect(sessions.deleteById).toHaveBeenCalledWith('session-1');
             expect(result.token).toBe('token-u2');
         });
 
         it('rejects a wrong password without linking', async () => {
-            sessionModel.findOneAndUpdate.mockResolvedValue(session(1));
+            sessions.incrementLinkAttempt.mockResolvedValue(session(1));
 
             await expect(
                 service.linkWithPassword('session-1', 'wrong'),
             ).rejects.toMatchObject({
                 key: UBSUsersErrorConsts.AUTHENTICATION_FAIL,
             });
-            expect(linkModel.create).not.toHaveBeenCalled();
+            expect(links.create).not.toHaveBeenCalled();
         });
 
         it('ends the session after too many attempts', async () => {
-            const s = session(6);
-            sessionModel.findOneAndUpdate.mockResolvedValue(s);
+            sessions.incrementLinkAttempt.mockResolvedValue(session(6));
 
             await expect(
                 service.linkWithPassword('session-1', 'right'),
             ).rejects.toMatchObject({
                 key: UBSUsersErrorConsts.OAUTH_TOO_MANY_ATTEMPTS,
             });
-            expect(s.deleteOne).toHaveBeenCalled();
-            expect(linkModel.create).not.toHaveBeenCalled();
+            expect(sessions.deleteById).toHaveBeenCalledWith('session-1');
+            expect(links.create).not.toHaveBeenCalled();
         });
     });
 
     describe('linkToUser', () => {
         it('refuses a provider account linked to another user', async () => {
-            linkModel.findOne.mockResolvedValue({ userId: 'other' });
+            links.findByProviderSubject.mockResolvedValue({ userId: 'other' });
 
             await expect(
                 service.linkToUser('u1', 'google', 'cred'),
             ).rejects.toMatchObject({
                 key: UBSUsersErrorConsts.OAUTH_ALREADY_LINKED,
             });
-            expect(linkModel.create).not.toHaveBeenCalled();
+            expect(links.create).not.toHaveBeenCalled();
         });
     });
 });

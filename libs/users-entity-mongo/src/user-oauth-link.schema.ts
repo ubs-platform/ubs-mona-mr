@@ -1,11 +1,12 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+import type { IUserOAuthLinkModel } from '@ubs-platform/users-repository';
 
 /**
  * Connects a local user to an account at an external identity provider.
  * A user may hold several links, including more than one per provider.
  */
 @Schema()
-export class UserOAuthLink {
+export class UserOAuthLink implements IUserOAuthLinkModel {
     _id?: any;
 
     @Prop({ required: true, type: String })

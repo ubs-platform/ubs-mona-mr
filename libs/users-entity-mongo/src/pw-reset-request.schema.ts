@@ -1,8 +1,9 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+import type { IPwResetRequestModel } from '@ubs-platform/users-repository';
 import { randomUUID } from 'crypto';
 
 @Schema()
-export class PwResetRequest {
+export class PwResetRequest implements IPwResetRequestModel {
   @Prop({
     type: String,
     default: function genUUID() {

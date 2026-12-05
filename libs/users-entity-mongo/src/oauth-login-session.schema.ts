@@ -1,4 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+import type { IOAuthLoginSessionModel } from '@ubs-platform/users-repository';
 import { randomUUID } from 'crypto';
 
 /**
@@ -7,7 +8,7 @@ import { randomUUID } from 'crypto';
  * receive the `_id`; the identity itself is never accepted back from them.
  */
 @Schema()
-export class OAuthLoginSession {
+export class OAuthLoginSession implements IOAuthLoginSessionModel {
     @Prop({
         type: String,
         default: function genUUID() {

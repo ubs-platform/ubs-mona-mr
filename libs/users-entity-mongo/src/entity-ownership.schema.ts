@@ -1,9 +1,10 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+import type { IEntityOwnershipModel } from '@ubs-platform/users-repository';
 import { UserCapability } from './user-capability.model';
 
 
 @Schema({ autoIndex: true, timestamps: true })
-export class EntityOwnership {
+export class EntityOwnership implements IEntityOwnershipModel {
     _id?: any;
 
     /**

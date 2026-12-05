@@ -40,7 +40,6 @@ export class UserController {
         @Body() data: UserGeneralInfoDTO,
         @CurrentUser() user: UserGeneralInfoDTO,
     ) {
-        console.info(data);
         return await this.userService.editUserGeneralInformation(data, user.id);
     }
 

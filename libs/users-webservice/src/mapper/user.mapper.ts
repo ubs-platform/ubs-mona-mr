@@ -6,9 +6,11 @@ import {
     UserDTO,
     UserAuthBackendDTO,
 } from '@ubs-platform/users-common';
-import { User } from '@ubs-platform/users-entity-mongo';
+import type {
+    IUserCandidateModel as UserCandiate,
+    IUserModel as User,
+} from '@ubs-platform/users-repository';
 import { CryptoOp } from '../util/crypto-op';
-import { UserCandiate } from '@ubs-platform/users-entity-mongo';
 
 export class UserMapper {
     static lowerCased(i?: string) {
@@ -83,7 +85,6 @@ export class UserMapper {
         entity.surname = dto.surname;
         entity.localeCode = dto.localeCode;
 
-        console.info(entity);
         return entity;
     }
 

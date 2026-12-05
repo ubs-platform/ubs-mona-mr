@@ -164,6 +164,7 @@
       "^@ubs-platform/social-consts(|/.*)$": "<rootDir>/libs/social-consts/src/$1",
       "^@ubs-platform/superlama-common(|/.*)$": "<rootDir>/libs/superlama-common/src/$1",
       "^@ubs-platform/users-common(|/.*)$": "<rootDir>/libs/users-common/src/$1",
+      "^@ubs-platform/users-repository(|/.*)$": "<rootDir>/libs/users-repository/src/$1",
       "^@ubs-platform/users-consts(|/.*)$": "<rootDir>/libs/users-consts/src/$1",
       "^@ubs-platform/users-consts/users-consts(|/.*)$": "<rootDir>/libs/users-consts/src/$1",
       "^@ubs-platform/users-entity-mongo(|/.*)$": "<rootDir>/libs/users-entity-mongo/src/$1",

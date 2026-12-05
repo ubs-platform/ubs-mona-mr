@@ -1,23 +1,25 @@
 /// <reference types="jest" />
 import { Capability } from '@ubs-platform/users-common';
+import { UniqueConstraintError } from '@ubs-platform/users-repository';
 import { EntityOwnershipGroupService } from './entity-ownership-group.service';
 
 describe('EntityOwnershipGroupService', () => {
     let service: EntityOwnershipGroupService;
-    let eogModel: any;
-    let eogInvitationModel: any;
+    let eogRepository: any;
+    let invitationRepository: any;
     let mapper: any;
     let userServiceLocal: any;
     let emailService: any;
-    let eoModel: any;
+    let eoRepository: any;
 
     beforeEach(() => {
-        eogModel = {
+        eogRepository = {
             findById: jest.fn(),
-            findOne: jest.fn(),
-            updateOne: jest.fn(),
+            findByCreationKey: jest.fn(),
+            save: jest.fn(),
+            saveMembersIfUnchanged: jest.fn(),
         };
-        eogInvitationModel = {};
+        invitationRepository = {};
         mapper = {
             toDto: jest.fn(),
             toEntityCreate: jest.fn(),
@@ -27,15 +29,15 @@ describe('EntityOwnershipGroupService', () => {
             findUserByLogin: jest.fn(),
         };
         emailService = {};
-        eoModel = {};
+        eoRepository = {};
 
         service = new EntityOwnershipGroupService(
-            eogModel,
-            eogInvitationModel,
+            eogRepository,
+            invitationRepository,
             mapper,
             userServiceLocal,
             emailService,
-            eoModel,
+            eoRepository,
         );
     });
 
@@ -46,33 +48,34 @@ describe('EntityOwnershipGroupService', () => {
 
     it('reuses a group after a lost response and rejects changed retry input', async () => {
         let stored: object | null = null;
-        eogModel.findOne.mockImplementation(() => ({ exec: async () => stored }));
-        const entity = { save: jest.fn().mockImplementation(async () => { stored = entity; }) };
+        eogRepository.findByCreationKey.mockImplementation(async () => stored);
+        const entity = {};
+        eogRepository.save.mockImplementation(async (e: object) => { stored = e; return e; });
         mapper.toEntityCreate.mockReturnValue(entity);
         mapper.toDto.mockImplementation((group: object) => group);
         const first = await service.createGroup(groupInput, 'admin');
         expect(await service.createGroup(groupInput, 'admin')).toBe(first);
-        expect(entity.save).toHaveBeenCalledTimes(1);
+        expect(eogRepository.save).toHaveBeenCalledTimes(1);
         await expect(service.createGroup({ ...groupInput, name: 'Changed' }, 'admin')).rejects.toThrow('different input');
     });
 
     it('resolves a concurrent duplicate-key insert to the same group', async () => {
-        const saved = { save: jest.fn() };
+        const saved = {};
         mapper.toEntityCreate.mockReturnValue(saved);
-        eogModel.findOne.mockReturnValueOnce({ exec: async () => null });
-        saved.save.mockRejectedValueOnce({ code: 11000 });
-        eogModel.findOne.mockImplementation(() => ({ exec: async () => saved }));
+        eogRepository.findByCreationKey.mockResolvedValueOnce(null);
+        eogRepository.save.mockRejectedValueOnce(new UniqueConstraintError());
+        eogRepository.findByCreationKey.mockResolvedValue(saved);
         mapper.toDto.mockReturnValue({ id: 'same-group' });
         expect(await service.createGroup(groupInput, 'admin')).toEqual({ id: 'same-group' });
     });
 
     it('scopes creation keys to users and surfaces real persistence failures', async () => {
-        mapper.toEntityCreate.mockReturnValue({ save: jest.fn() });
-        eogModel.findOne.mockReturnValue({ exec: async () => null });
+        mapper.toEntityCreate.mockReturnValue({});
+        eogRepository.findByCreationKey.mockResolvedValue(null);
         await service.createGroup(groupInput, 'admin-a');
         await service.createGroup(groupInput, 'admin-b');
-        expect(eogModel.findOne.mock.calls[0][0]).not.toEqual(eogModel.findOne.mock.calls[1][0]);
-        mapper.toEntityCreate.mockReturnValue({ save: jest.fn().mockRejectedValue(new Error('database offline')) });
+        expect(eogRepository.findByCreationKey.mock.calls[0][0]).not.toEqual(eogRepository.findByCreationKey.mock.calls[1][0]);
+        eogRepository.save.mockRejectedValue(new Error('database offline'));
         await expect(service.createGroup(groupInput, 'admin-a')).rejects.toThrow('database offline');
     });
 
@@ -93,8 +96,8 @@ describe('EntityOwnershipGroupService', () => {
             ],
         };
 
-        eogModel.findById.mockResolvedValue(group);
-        eogModel.updateOne.mockResolvedValue({ modifiedCount: 1 });
+        eogRepository.findById.mockResolvedValue(group);
+        eogRepository.saveMembersIfUnchanged.mockResolvedValue(true);
         mapper.toDto.mockReturnValue({ id: 'group-1' });
 
         await expect(
@@ -109,7 +112,7 @@ describe('EntityOwnershipGroupService', () => {
             ),
         ).resolves.toBeDefined();
 
-        expect(eogModel.updateOne).toHaveBeenCalled();
+        expect(eogRepository.saveMembersIfUnchanged).toHaveBeenCalledWith(group);
     });
 
     it('allows a group owner to remove another member', async () => {
@@ -130,8 +133,8 @@ describe('EntityOwnershipGroupService', () => {
             ],
         };
 
-        eogModel.findById.mockReturnValue({ exec: jest.fn().mockResolvedValue(group) });
-        eogModel.updateOne.mockResolvedValue({ modifiedCount: 1 });
+        eogRepository.findById.mockResolvedValue(group);
+        eogRepository.saveMembersIfUnchanged.mockResolvedValue(true);
 
         await expect(
             service.removeUserCapability(
@@ -141,6 +144,21 @@ describe('EntityOwnershipGroupService', () => {
             ),
         ).resolves.toBeUndefined();
 
-        expect(eogModel.updateOne).toHaveBeenCalled();
+        expect(eogRepository.saveMembersIfUnchanged).toHaveBeenCalled();
+        expect(group.userCapabilities.map((u) => u.userId)).toEqual(['owner-user']);
+    });
+
+    it('reports a concurrent member change as a conflict', async () => {
+        eogRepository.findById.mockResolvedValue({
+            _id: 'group-1',
+            userCapabilities: [
+                { userId: 'owner-user', groupCapabilities: [Capability.OWNER], entityCapabilities: [] },
+                { userId: 'member-user', groupCapabilities: [], entityCapabilities: [] },
+            ],
+        });
+        eogRepository.saveMembersIfUnchanged.mockResolvedValue(false);
+        await expect(
+            service.removeUserCapability('group-1', 'member-user', { id: 'owner-user', roles: [] } as any),
+        ).rejects.toThrow('modified concurrently');
     });
 });

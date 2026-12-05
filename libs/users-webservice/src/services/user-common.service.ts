@@ -1,5 +1,4 @@
-import { Injectable } from '@nestjs/common';
-import { InjectModel } from '@nestjs/mongoose';
+import { Inject, Injectable } from '@nestjs/common';
 import {
     UserDTO,
     UserCreateDTO,
@@ -7,21 +6,18 @@ import {
     ErrorInformations,
     UBSUsersErrorConsts,
 } from '@ubs-platform/users-common';
-import { User } from '@ubs-platform/users-entity-mongo';
-import { EmailService } from './email.service';
-import { Model } from 'mongoose';
+import { USER_REPOSITORY } from '@ubs-platform/users-repository';
+import type { IUserRepository } from '@ubs-platform/users-repository';
 import { UserMapper } from '../mapper/user.mapper';
 @Injectable()
 export class UserCommonService {
-    constructor(@InjectModel(User.name) private userModel: Model<User>) {}
+    constructor(@Inject(USER_REPOSITORY) private users: IUserRepository) {}
 
     async findByUsernameOrEmail(
         username: string,
         email: string,
     ): Promise<UserDTO[]> {
-        const us = await this.userModel.find({
-            $or: [{ username: username }, { primaryEmail: email }],
-        });
+        const us = await this.users.findByUsernameOrEmail(username, email);
         return UserMapper.toDtoList(us);
     }
 

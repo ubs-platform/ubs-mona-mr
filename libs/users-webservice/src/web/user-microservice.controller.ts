@@ -23,7 +23,6 @@ export class UserMicroserviceController {
 
     @MessagePattern('file-upload-PROFILE_PHOTO')
     async changeProfilePhoto(data: { userId: any }) {
-        console.info('test');
         const category = 'PROFILE_PHOTO',
             name = data.userId;
         return { category, name, volatile: false, maxLimitBytes: 3000000 };

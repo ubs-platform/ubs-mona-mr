@@ -1,7 +1,9 @@
-import { Injectable } from '@nestjs/common';
-import { InjectModel } from '@nestjs/mongoose';
-import { Model } from 'mongoose';
-import { EntityOwnershipGroup } from '@ubs-platform/users-entity-mongo';
+import { Inject, Injectable } from '@nestjs/common';
+import {
+    ENTITY_OWNERSHIP_GROUP_REPOSITORY,
+    type IEntityOwnershipGroupModel as EntityOwnershipGroup,
+    type IEntityOwnershipGroupRepository,
+} from '@ubs-platform/users-repository';
 import {
     Capability,
     EntityOwnershipGroupCommonDTO,
@@ -12,8 +14,8 @@ import { UserService } from '../services/user.service';
 @Injectable()
 export class EntityOwnershipGroupMapper {
     constructor(
-        @InjectModel(EntityOwnershipGroup.name)
-        private eogModel: Model<EntityOwnershipGroup>,
+        @Inject(ENTITY_OWNERSHIP_GROUP_REPOSITORY)
+        private repository: IEntityOwnershipGroupRepository,
         private userServiceLocal: UserService,
     ) {}
 
@@ -22,7 +24,7 @@ export class EntityOwnershipGroupMapper {
         currentUserId: string,
     ) {
         const user = await this.userServiceLocal.findById(currentUserId);
-        return new this.eogModel({
+        return this.repository.newModel({
             name: eogDto.name,
             description: eogDto.description,
             userCapabilities: [

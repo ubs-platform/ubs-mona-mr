@@ -1,14 +1,15 @@
 import {
     BadRequestException,
+    Inject,
     Injectable,
     NotFoundException,
 } from '@nestjs/common';
-import { InjectModel } from '@nestjs/mongoose';
-import { User } from '@ubs-platform/users-entity-mongo';
 import { EmailService } from './email.service';
-import { UserCandiate, UserCandiateDoc } from '@ubs-platform/users-entity-mongo';
-import { Model, ObjectId } from 'mongoose';
-import { retry } from 'rxjs';
+import { USER_CANDIDATE_REPOSITORY } from '@ubs-platform/users-repository';
+import type {
+    IUserCandidateModel,
+    IUserCandidateRepository,
+} from '@ubs-platform/users-repository';
 import {
     ErrorInformations,
     UBSUsersErrorConsts,
@@ -23,8 +24,8 @@ import { Cron } from '@nestjs/schedule';
 @Injectable()
 export class UserRegisterService {
     constructor(
-        @InjectModel(UserCandiate.name)
-        private userCandiateModel: Model<UserCandiate>,
+        @Inject(USER_CANDIDATE_REPOSITORY)
+        private candidates: IUserCandidateRepository,
         private userService: UserService,
         private emailService: EmailService,
         private userCommon: UserCommonService,
@@ -32,12 +33,14 @@ export class UserRegisterService {
 
     @Cron('* */5 * * * *')
     async handleCron() {
-        await this.userCandiateModel.deleteMany({
-            expireDate: { $lt: new Date().toISOString() },
-        });
+        await this.candidates.deleteExpired(new Date());
     }
 
-    async sendRegisteredEmail(u: UserCandiate, key: string, origin = '') {
+    async sendRegisteredEmail(
+        u: IUserCandidateModel,
+        key: string,
+        origin = '',
+    ) {
         const link =
             origin +
             process.env['U_USERS_REGISTERED_USER_VALIDATING_URL']?.replace(
@@ -56,7 +59,7 @@ export class UserRegisterService {
 
     async enableUser(activationKey: string) {
         if (activationKey) {
-            const u = await this.userCandiateModel.findOne({ activationKey });
+            const u = await this.candidates.findByActivationKey(activationKey);
             if (u) {
                 await this.userService.saveNewUser(
                     {
@@ -71,7 +74,7 @@ export class UserRegisterService {
                     },
                     false,
                 );
-                await u.deleteOne();
+                await this.candidates.deleteById(u._id);
                 //todo: userCandiate to user
                 // u.active = true;
                 // u.activationKey = '';
@@ -83,27 +86,27 @@ export class UserRegisterService {
     }
 
     async renewOrCheckOld(id?: string) {
-        let a = id ? await this.userCandiateModel.findById(id) : null;
+        let a = id ? await this.candidates.findById(id) : null;
         if (!a) {
-            a = new this.userCandiateModel();
+            a = this.candidates.newModel();
         }
 
         this.setExpireDate(a, 0, 2);
 
-        a = await a.save();
+        a = await this.candidates.save(a);
         return await UserMapper.toCandiateDto(a);
     }
 
     async register(uregister: UserRegisterDTO, origin: string) {
         await this.assertUserInfoValid(uregister);
 
-        let a = await this.userCandiateModel.findById(uregister.registerId);
+        const a = await this.candidates.findById(uregister.registerId);
         if (a) {
             await UserMapper.transferToCandiateEntity(a, uregister);
 
             a.activationKey = randomUUID();
             this.setExpireDate(a, 0, 7);
-            await a.save();
+            await this.candidates.save(a);
             await this.sendRegisteredEmail(a, a.activationKey, origin);
 
             return UserMapper.toCandiateDto(a);
@@ -113,7 +116,7 @@ export class UserRegisterService {
     }
 
     private setExpireDate(
-        a: UserCandiate,
+        a: IUserCandidateModel,
         plusDays: number,
         plusHours: number,
     ) {
@@ -139,13 +142,11 @@ export class UserRegisterService {
 
         await this.userCommon.assertUserInfoValid(uregister);
 
-        const us = await this.userCandiateModel.find({
-            $or: [
-                { username: uregister.username },
-                { primaryEmail: uregister.primaryEmail },
-            ],
-            _id: { $ne: uregister.registerId },
-        });
+        const us = await this.candidates.findConflicting(
+            uregister.username,
+            uregister.primaryEmail,
+            uregister.registerId,
+        );
         if (us.length) {
             if (us[0].username == uregister.username) {
                 throw new ErrorInformations(

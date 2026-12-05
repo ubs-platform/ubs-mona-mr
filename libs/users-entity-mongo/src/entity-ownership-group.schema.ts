@@ -1,8 +1,12 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { Capability } from '@ubs-platform/users-common';
+import type {
+    IEntityOwnershipGroupModel,
+    IGroupUserCapability,
+} from '@ubs-platform/users-repository';
 import { EntityOwnershipGroupEntityCapability } from './entity-ownership-group-entity-capability';
 
-export class GroupUserCapability {
+export class GroupUserCapability implements IGroupUserCapability {
     userId?: string;
     /**
      * @deprecated string tabanlı capability alanı yerine orbitalGroupCapability alanı kullanılacak.
@@ -15,7 +19,7 @@ export class GroupUserCapability {
 }
 
 @Schema()
-export class EntityOwnershipGroup {
+export class EntityOwnershipGroup implements IEntityOwnershipGroupModel {
     _id?: any;
 
     @Prop({ type: String, unique: true, sparse: true })

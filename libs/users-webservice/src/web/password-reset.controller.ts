@@ -22,7 +22,6 @@ export class ResetPasswordController {
         @Param() { id }: { id: any },
         @Body() { newPassword }: { newPassword: string },
     ) {
-        console.info(id);
         await this.passwordResetService.approve(id, newPassword);
     }
 

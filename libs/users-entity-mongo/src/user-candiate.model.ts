@@ -1,7 +1,8 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+import type { IUserCandidateModel } from '@ubs-platform/users-repository';
 
 @Schema()
-export class UserCandiate {
+export class UserCandiate implements IUserCandidateModel {
     _id?: any;
 
     @Prop(String)

@@ -4,9 +4,11 @@ import {
     Injectable,
     NotFoundException,
 } from '@nestjs/common';
-import { InjectModel } from '@nestjs/mongoose';
-import { Model, ObjectId } from 'mongoose';
-import { User } from '@ubs-platform/users-entity-mongo';
+import { USER_REPOSITORY } from '@ubs-platform/users-repository';
+import type {
+    IUserModel,
+    IUserRepository,
+} from '@ubs-platform/users-repository';
 // const Cyripto = require("crypto-promise")
 import { UserMapper } from '../mapper/user.mapper';
 import { CryptoOp } from '../util/crypto-op';
@@ -28,7 +30,6 @@ import { randomUUID } from 'crypto';
 import { EmailService } from './email.service';
 import { UserCommonService } from './user-common.service';
 import { UserKafkaEvents } from '@ubs-platform/users-consts';
-import { MongooseSearchUtil } from '@ubs-platform/crud-base';
 import { UserAdminSearch } from 'libs/users-common/src/user-admin-search.dto';
 import { exec } from 'child_process';
 import { MICROSERVICE_CLIENT } from '@ubs-platform/microservice-setup-util';
@@ -48,7 +49,7 @@ export class UserService {
     private static initCompleted = false;
 
     constructor(
-        @InjectModel(User.name) private userModel: Model<User>,
+        @Inject(USER_REPOSITORY) private users: IUserRepository,
         @Inject(MICROSERVICE_CLIENT) private client: ClientKafka,
         private emailService: EmailService,
         private userCommonService: UserCommonService,
@@ -72,20 +73,19 @@ export class UserService {
     }
 
     async fetchAllUsers() {
-        return (await this.userModel.find()).map((a) =>
+        return (await this.users.findAll()).map((a) =>
             UserMapper.toAuthBackendDto(a),
         );
     }
 
     async fetchAllUsersPaginated(uas: UserAdminSearch) {
         return (
-            await MongooseSearchUtil.modelSearch(this.userModel, uas.size, uas.page, {})
+            await this.users.findPage(uas.page, uas.size)
         ).mapAsync(async (a) => UserMapper.toAuthBackendDto(a));
     }
 
     async fetchUserGeneralInformation(user: UserGeneralInfoDTO) {
-        const userExist = await this.userModel.findById(user.id);
-        console.info(userExist);
+        const userExist = await this.users.findById(user.id);
         if (userExist) {
             return UserMapper.toGeneralDto(userExist);
         } else {
@@ -94,7 +94,7 @@ export class UserService {
     }
 
     async changePasswordLogged(id: string, pwChange: PasswordChangeDto) {
-        const u = await this.userModel.findById(id);
+        const u = await this.users.findById(id);
 
         if (u) {
             if (
@@ -108,7 +108,7 @@ export class UserService {
                 u.passwordEncyripted = await CryptoOp.encryptPassword(
                     pwChange.newPassword,
                 );
-                await u.save();
+                await this.users.save(u);
                 if (pwChange.logoutOtherSessions) {
                     await this.revokeSessions(id);
                 }
@@ -121,11 +121,11 @@ export class UserService {
     }
 
     async changePasswordForgor(id: string, newPassword: string) {
-        const u = await this.userModel.findById(id);
+        const u = await this.users.findById(id);
 
         if (u) {
             u.passwordEncyripted = await CryptoOp.encryptPassword(newPassword);
-            await u.save();
+            await this.users.save(u);
             // A reset usually means lost access or a compromise: always revoke.
             await this.revokeSessions(id);
             await this.sendPasswordChangedMail(u);
@@ -140,34 +140,29 @@ export class UserService {
      * session generation, for issuing a replacement token when needed.
      */
     async revokeSessions(id: any): Promise<number> {
-        const u = await this.userModel.findByIdAndUpdate(
-            id,
-            { $inc: { tokenVersion: 1 } },
-            { new: true },
-        );
+        const tokenVersion = await this.users.incrementTokenVersion(id);
         this.invalidateAuthCache(id);
-        if (!u) {
+        if (tokenVersion == null) {
             throw new NotFoundException();
         }
-        return u.tokenVersion;
+        return tokenVersion;
     }
 
     /** Current session generation, embedded into newly issued tokens. */
     async findTokenVersion(id: any): Promise<number> {
-        const u = await this.userModel.findById(id, { tokenVersion: 1 });
-        return u?.tokenVersion ?? 0;
+        return (await this.users.findTokenVersion(id)) ?? 0;
     }
 
     invalidateAuthCache(id: any) {
         this.cacheman.invalidateStr(userAuthCacheKey(id));
     }
 
-    async sendPasswordChangedMail(u: User) {
+    async sendPasswordChangedMail(u: IUserModel) {
         this.sendEmail(u, 'ubs-pwreset-changed-short', 'ubs-pwreset-changed');
     }
 
     async sendEmail(
-        u: User,
+        u: IUserModel,
         subject: string,
         templateName: string,
         specialVariables: { [key: string]: any } = {},
@@ -180,18 +175,18 @@ export class UserService {
         encryptPassword = true,
     ) {
         await this.userCommonService.assertUserInfoValid(user);
-        const u = new this.userModel();
+        const u = this.users.newModel();
         await UserMapper.createFrom(u, user, encryptPassword);
-        await u.save();
+        await this.users.save(u);
 
         return UserMapper.toAuthDto(u);
     }
 
     async changeEmail(userId: any, newEmail: string) {
-        const user = await this.userModel.findById(userId);
+        const user = await this.users.findById(userId);
         if (user) {
             user.primaryEmail = newEmail;
-            await user.save();
+            await this.users.save(user);
             return UserMapper.toAuthDto(user);
         }
     }
@@ -219,36 +214,12 @@ export class UserService {
     async findByEmailExcludeUserId(
         primaryEmail: string,
         userIdExclude: any,
-    ): Promise<UserDTO[]> {
-        return await this.userModel.find({
-            primaryEmail: primaryEmail,
-            _id: {
-                $ne: userIdExclude,
-            },
-        });
-    }
-
-    private async findByEmailPwHash(
-        primaryEmail: string,
-        pwHash: string,
-    ): Promise<UserDTO[]> {
-        return await this.userModel.find({
-            primaryEmail: primaryEmail,
-            passwordEncyripted: pwHash,
-        });
+    ): Promise<IUserModel[]> {
+        return this.users.findByEmailExcludingId(primaryEmail, userIdExclude);
     }
 
     public async findUserWithPassword(username: UserAuth): Promise<UserDTO> {
-        const us = await this.userModel.findOne({
-            $and: [
-                {
-                    $or: [
-                        { username: username.login },
-                        { primaryEmail: username.login },
-                    ],
-                },
-            ],
-        });
+        const us = await this.users.findOneByLogin(username.login);
 
         if (us) {
             if (
@@ -267,22 +238,22 @@ export class UserService {
     }
 
     async removeRole(userId: string, role: string): Promise<void> {
-        const u = await this.userModel.findById(userId);
+        const u = await this.users.findById(userId);
         if (u) {
             const roleIndex = u.roles.indexOf(role);
             if (roleIndex > -1) {
                 u.roles.splice(roleIndex, 1);
-                await u.save();
+                await this.users.save(u);
             }
         }
     }
 
     async insertRole(userId: string, role: string): Promise<void> {
-        const u = await this.userModel.findById(userId);
+        const u = await this.users.findById(userId);
         if (u) {
             if (!u.roles.includes(role)) {
                 u.roles.push(role);
-                await u.save();
+                await this.users.save(u);
             }
         }
     }
@@ -291,16 +262,11 @@ export class UserService {
         userId: string,
         role: string,
     ): Promise<boolean> {
-        return (
-            (await this.userModel.countDocuments({
-                id: userId,
-                roles: ['ADMIN', role],
-            })) > 0
-        );
+        return this.users.hasRoleOrAdmin(userId, role);
     }
 
     async findFullInfo(id: any): Promise<UserFullDto> {
-        return UserMapper.toFullDto((await this.userModel.findById(id))!);
+        return UserMapper.toFullDto((await this.users.findById(id))!);
     }
 
     async findUserAuth(id: any): Promise<UserDTO> {
@@ -308,11 +274,11 @@ export class UserService {
     }
 
     private async findByIdRaw(id: any) {
-        return (await this.userModel.findById(id))!;
+        return (await this.users.findById(id))!;
     }
 
     async findUserAuthBackend(id: any): Promise<UserAuthBackendDTO | null> {
-        const u = await this.userModel.findById(id);
+        const u = await this.users.findById(id);
         if (u && u.active && !u.suspended) {
             return UserMapper.toAuthBackendDto(u);
         } else {
@@ -336,13 +302,13 @@ export class UserService {
         //   data.active = true;
         //   data.suspended = false;
         // }
-        const user = new this.userModel();
+        const user = this.users.newModel();
         await UserMapper.userFullFromUser(user, data);
-        await user.save();
+        await this.users.save(user);
         UserMapper.toAuthDto(user);
     }
 
-    async findById(id: ObjectId | string) {
+    async findById(id: any) {
         return UserMapper.toFullDto(await this.findByIdRaw(id));
     }
 
@@ -353,13 +319,12 @@ export class UserService {
         ) {
             throw 'email-is-using-already';
         }
-        const user = await this.userModel.findById(data._id);
-        console.info(user);
+        const user = await this.users.findById(data._id);
         if (user) {
             const revoke =
                 (!user.suspended && !!data.suspended) || !!data.password;
             await UserMapper.userFullFromUser(user, data);
-            await user.save();
+            await this.users.save(user);
             if (revoke) {
                 await this.revokeSessions(user._id);
             } else {
@@ -373,8 +338,7 @@ export class UserService {
     }
 
     async editUserGeneralInformation(data: UserGeneralInfoDTO, id: any) {
-        const user = await this.userModel.findById(id);
-        console.info(user);
+        const user = await this.users.findById(id);
         if (user) {
             UserMapper.userFromGeneralInfo(user, data);
 
@@ -384,21 +348,18 @@ export class UserService {
         }
     }
 
-    private async saveUserWithEditEvent(
-        user: import('mongoose').Document<unknown, {}, User> &
-            User & { _id: import('mongoose').Types.ObjectId } & { __v: number },
-    ) {
-        await user.save();
+    private async saveUserWithEditEvent(user: IUserModel) {
+        await this.users.save(user);
         const uDto = UserMapper.toAuthDto(user);
         this.client.emit(UserKafkaEvents.USER_EDITED, uDto);
         return uDto;
     }
 
     async deleteUser(id: any) {
-        const user = await this.userModel.findById(id);
+        const user = await this.users.findById(id);
         if (user) {
             // UserMapper.userFromGeneralInfo(user, data);
-            await user.deleteOne();
+            await this.users.deleteById(user._id);
             return UserMapper.toGeneralDto(user);
             // UserMapper.toAuthDto(user);
         } else {
@@ -408,7 +369,7 @@ export class UserService {
 
     async initOperation() {
 
-        const count = await this.userModel.countDocuments();
+        const count = await this.users.count();
         if (count == 0) {
             const user = {
                 username: process.env['UBS_USERS_INITIAL_USERNAME'] || 'admin',
@@ -422,12 +383,13 @@ export class UserService {
                 roles: ['ADMIN'],
             } as UserCreateDTO;
             await this.saveNewUser(user);
+            // Never log the password: it may come from UBS_USERS_INITIAL_PW.
             console.warn(
-                'Initial user has been added. Please see the following output',
-                "Don't forget to change these informations before production.",
+                `Initial admin user "${user.username}" <${user.primaryEmail}> has been added.`,
+                process.env['UBS_USERS_INITIAL_PW']
+                    ? 'Its password is the value of UBS_USERS_INITIAL_PW.'
+                    : 'Its password is the default one: change it before production.',
             );
-
-            console.info(user);
             // }
         }
     }

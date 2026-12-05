@@ -1,8 +1,6 @@
-import { Injectable } from '@nestjs/common';
-import { EmailChangeRequest } from '@ubs-platform/users-entity-mongo';
-import { Model } from 'mongoose';
-import { InjectModel } from '@nestjs/mongoose';
-import { User } from '@ubs-platform/users-entity-mongo';
+import { Inject, Injectable } from '@nestjs/common';
+import { EMAIL_CHANGE_REQUEST_REPOSITORY } from '@ubs-platform/users-repository';
+import type { IEmailChangeRequestRepository } from '@ubs-platform/users-repository';
 import { UserService } from './user.service';
 import { CryptoOp } from '../util/crypto-op';
 import { EmailService } from './email.service';
@@ -11,28 +9,23 @@ import { Cron } from '@nestjs/schedule';
 @Injectable()
 export class EmailChangeRequestService {
     constructor(
-        @InjectModel(EmailChangeRequest.name)
-        private echReq: Model<EmailChangeRequest>,
+        @Inject(EMAIL_CHANGE_REQUEST_REPOSITORY)
+        private requests: IEmailChangeRequestRepository,
         private userService: UserService,
         private emailService: EmailService,
     ) {}
 
     @Cron('* */5 * * * *')
     async handleCron() {
-        await this.echReq.deleteMany({
-            expireAfter: { $lt: new Date().toISOString() },
-        });
+        await this.requests.deleteExpired(new Date());
     }
 
     public async insertNewRequest(
         userId: string,
         newEmail: string,
     ): Promise<{ approveId: string }> {
-        this.echReq.deleteMany({
-            expireAfter: {
-                $lt: new Date(),
-            },
-        });
+        // Fire-and-forget cleanup (unchanged behavior).
+        void this.requests.deleteExpired(new Date());
         if (
             (await this.userService.findByEmailExcludeUserId(newEmail, userId))
                 .length
@@ -41,17 +34,17 @@ export class EmailChangeRequestService {
         }
         const exp = new Date();
         exp.setMinutes(exp.getMinutes() + 2);
-        let ech = new this.echReq();
+        let ech = this.requests.newModel();
         ech.newEmail = newEmail;
         ech.userId = userId;
         const code = Math.floor(100000 + Math.random() * 900000).toString();
         ech.code = await CryptoOp.encryptPassword(code); // TODO: Randomize and send email
 
         ech.expireAfter = exp;
-        ech = await ech.save();
+        ech = await this.requests.save(ech);
         await this.sendMail(userId, newEmail, code);
 
-        return { approveId: ech.id };
+        return { approveId: String(ech._id) };
     }
 
     private async sendMail(userId: string, newEmail: string, code: string) {
@@ -70,11 +63,7 @@ export class EmailChangeRequestService {
         approvementId: string,
         code: string,
     ) {
-        const exist = await this.echReq.findOne({
-            _id: approvementId,
-            userId: userId,
-        });
-        console.info('Current email change refresh', exist);
+        const exist = await this.requests.findForUser(approvementId, userId);
         if (exist) {
             if (new Date() > exist.expireAfter) {
                 throw 'request-expired';

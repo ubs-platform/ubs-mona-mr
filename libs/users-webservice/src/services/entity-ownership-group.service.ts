@@ -1,13 +1,20 @@
-import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Inject, Injectable, Logger, NotFoundException, UnauthorizedException } from '@nestjs/common';
 import { createHash } from 'node:crypto';
-import { InjectModel } from '@nestjs/mongoose';
 import { Optional } from '@ubs-platform/crud-base-common/utils';
-import { Document, Model, Types } from 'mongoose';
 import { migrateFromStringToCapability } from '@ubs-platform/users-common';
 import {
-    EntityOwnershipGroup,
-    GroupUserCapability,
-} from '@ubs-platform/users-entity-mongo';
+    ENTITY_OWNERSHIP_GROUP_INVITATION_REPOSITORY,
+    ENTITY_OWNERSHIP_GROUP_REPOSITORY,
+    ENTITY_OWNERSHIP_REPOSITORY,
+    UniqueConstraintError,
+    type GroupSort,
+    type IEntityOwnershipGroupInvitationModel as EntityOwnershipGroupInvitation,
+    type IEntityOwnershipGroupInvitationRepository,
+    type IEntityOwnershipGroupModel as EntityOwnershipGroup,
+    type IEntityOwnershipGroupRepository,
+    type IEntityOwnershipRepository,
+    type IGroupUserCapability as GroupUserCapability,
+} from '@ubs-platform/users-repository';
 import { EntityOwnershipGroupMapper } from '../mapper/entity-ownership-group.mapper';
 import {
     EntityOwnershipGroupCommonDTO,
@@ -20,7 +27,6 @@ import {
     EOGUserEntityCapabilityDTO,
 } from 'libs/users-common/src/entity-ownership-group';
 import { UserService } from './user.service';
-import { EntityOwnershipGroupInvitation } from '@ubs-platform/users-entity-mongo';
 import {
     Capability,
     UserAuthBackendDTO,
@@ -28,8 +34,6 @@ import {
 import { EmailService } from './email.service';
 import { SearchRequest } from '@ubs-platform/crud-base-common/search-request';
 import { SearchResult } from '@ubs-platform/crud-base-common/search-result';
-import { MongooseSearchUtil } from '@ubs-platform/crud-base';
-import { EntityOwnership } from '@ubs-platform/users-entity-mongo';
 
 
 // TODO: Adjust Member rolündeki kullanıcı Yöneticiyi çıkarabiliyor aşsdlkfaşdslfasdf
@@ -42,20 +46,20 @@ export class EntityOwnershipGroupService {
     readonly APPLY_TK_LOTUS_MIGRATIONS = process.env['APPLY_TK_LOTUS_MIGRATIONS'] === undefined || process.env['APPLY_TK_LOTUS_MIGRATIONS'] === 'true';
 
     constructor(
-        @InjectModel(EntityOwnershipGroup.name)
-        private eogModel: Model<EntityOwnershipGroup>,
-        @InjectModel(EntityOwnershipGroupInvitation.name)
-        private eogInvitationModel: Model<EntityOwnershipGroupInvitation>,
+        @Inject(ENTITY_OWNERSHIP_GROUP_REPOSITORY)
+        private eogRepository: IEntityOwnershipGroupRepository,
+        @Inject(ENTITY_OWNERSHIP_GROUP_INVITATION_REPOSITORY)
+        private invitationRepository: IEntityOwnershipGroupInvitationRepository,
         private mapper: EntityOwnershipGroupMapper,
         private userServiceLocal: UserService,
         private emailService: EmailService,
-        @InjectModel(EntityOwnership.name)
-        private eoModel: Model<EntityOwnership>,
+        @Inject(ENTITY_OWNERSHIP_REPOSITORY)
+        private eoRepository: IEntityOwnershipRepository,
     ) { }
 
 
     public async onModuleInit() {
-        await this.eogModel.collection.createIndex({ creationKey: 1 }, { unique: true, sparse: true });
+        await this.eogRepository.ensureIndexes();
         this.logger.debug('EntityOwnershipGroupService initialized');
         await Promise.all([
             this.migrateAllGroupCapabilityToNewStructure(),
@@ -64,16 +68,7 @@ export class EntityOwnershipGroupService {
     }
 
     async migrateAllGroupCapabilityToNewStructure() {
-        const allGroups = await this.eogModel.find(
-            {
-                $or: [{
-                    "userCapabilities.groupCapability": { $exists: true },
-                },
-                {
-                    "userCapabilities.entityCapabilities.capability": { $exists: true },
-                }]
-            }
-        ).exec();
+        const allGroups = await this.eogRepository.findWithLegacyCapabilities();
 
         for (const group of allGroups) {
             let modified = false;
@@ -96,24 +91,14 @@ export class EntityOwnershipGroupService {
 
 
             if (modified) {
-                group.markModified('userCapabilities');
-                await group.save();
+                await this.eogRepository.save(group, { capabilitiesMutated: true });
             }
         }
     }
 
 
     async migrateAllGroupInvititaionCapabilityToNewStructure() {
-        const allGroups = await this.eogInvitationModel.find(
-            {
-                $or: [{
-                    "groupCapability": { $exists: true },
-                },
-                {
-                    "entityCapabilities.capability": { $exists: true },
-                }]
-            }
-        ).exec();
+        const allGroups = await this.invitationRepository.findWithLegacyCapabilities();
 
         for (const invitation of allGroups) {
             let modified = false;
@@ -133,14 +118,14 @@ export class EntityOwnershipGroupService {
             }
 
             if (modified) {
-                await invitation.save();
+                await this.invitationRepository.save(invitation);
             }
         }
     }
 
 
     async deleteGroup(id: string) {
-        await this.eogModel.findByIdAndDelete(id).exec();
+        await this.eogRepository.deleteById(id);
     }
 
     async createGroup(
@@ -164,39 +149,39 @@ export class EntityOwnershipGroupService {
                 }
                 return this.mapper.toDto(group);
             };
-            const existing = await this.eogModel.findOne({ creationKey: key }).exec();
+            const existing = await this.eogRepository.findByCreationKey(key);
             if (existing) return reuse(existing);
             const entity = await this.mapper.toEntityCreate(eogDto, userId);
             entity.creationKey = key;
             entity.creationFingerprint = fingerprint;
             try {
-                await entity.save();
+                await this.eogRepository.save(entity);
             } catch (error: unknown) {
-                if (typeof error !== 'object' || error === null || !('code' in error) || error.code !== 11000) throw error;
-                const concurrent = await this.eogModel.findOne({ creationKey: key }).exec();
+                if (!(error instanceof UniqueConstraintError)) throw error;
+                const concurrent = await this.eogRepository.findByCreationKey(key);
                 if (!concurrent) throw error;
                 return reuse(concurrent);
             }
             return this.mapper.toDto(entity);
         }
         const entity = await this.mapper.toEntityCreate(eogDto, userId);
-        await entity.save();
+        await this.eogRepository.save(entity);
         return this.mapper.toDto(entity);
     }
 
     async editMeta(data: EntityOwnershipGroupMetaDTO) {
-        const a = await this.eogModel.findById(data.id).exec();
+        const a = await this.eogRepository.findById(data.id);
         if (!a) {
             throw new Error('EntityOwnershipGroup not found');
         }
         a.name = data.name;
         a.description = data.description;
-        await a.save();
+        await this.eogRepository.save(a);
         return this.mapper.toDto(a);
     }
 
     async fetchUsersInGroup(id: string): Promise<EOGUserCapabilityDTO[]> {
-        const found = await this.eogModel.findById(id).exec();
+        const found = await this.eogRepository.findById(id);
 
         if (!found) {
             throw new Error('EntityOwnershipGroup not found');
@@ -254,14 +239,13 @@ export class EntityOwnershipGroupService {
     async findGroupsUserIn(
         userIds: string[],
     ): Promise<EntityOwnershipGroupCommonDTO[]> {
-        return this.eogModel
-            .find({ 'userCapabilities.userId': { $in: userIds } })
-            .exec()
+        return this.eogRepository
+            .findByAnyMember(userIds)
             .then((entities) => entities.map((e) => this.mapper.toDto(e)));
     }
 
     async getByIdPublic(id: string): Promise<EntityOwnershipGroupCommonDTO> {
-        const entity = await this.eogModel.findById(id).exec();
+        const entity = await this.eogRepository.findById(id);
         if (!entity) {
             throw new NotFoundException('EntityOwnershipGroup');
         }
@@ -269,22 +253,18 @@ export class EntityOwnershipGroupService {
     }
 
     async getById(id: string): Promise<Optional<EntityOwnershipGroup>> {
-        return this.eogModel.findById(id).exec();
+        return this.eogRepository.findById(id);
     }
 
     async searchAll(
         searchAndPagination?: EntityOwnershipGroupSearchDTO & SearchRequest,
         user?: UserAuthBackendDTO,
     ): Promise<EntityOwnershipGroupCommonDTO[]> {
-        let s = await this.searchParams(searchAndPagination); //{ ...searchAndPagination, page: undefined, size: undefined };
-        let sort;
-        if (searchAndPagination?.sortBy && searchAndPagination.sortRotation) {
-            sort = {};
-            sort[searchAndPagination.sortBy] = searchAndPagination.sortRotation;
-        }
-        return (await this.eogModel.find(s).sort(sort).exec()).map((a) =>
-            this.mapper.toDto(a),
+        const entities = await this.eogRepository.search(
+            this.searchParams(searchAndPagination),
+            this.sortOf(searchAndPagination),
         );
+        return entities.map((a) => this.mapper.toDto(a));
     }
 
     async searchPagination(
@@ -294,17 +274,24 @@ export class EntityOwnershipGroupService {
         const page = searchAndPagination?.page || 0,
             size = searchAndPagination?.size || 10;
 
-        let s = await this.searchParams(searchAndPagination); //{ ...searchAndPagination, page: undefined, size: undefined };
-        let sort;
-        if (searchAndPagination?.sortBy && searchAndPagination.sortRotation) {
-            sort = {};
-            sort[searchAndPagination.sortBy] = searchAndPagination.sortRotation;
-        }
         return (
-            await MongooseSearchUtil.modelSearch(this.eogModel, size, page, sort, {
-                $match: s,
-            })
+            await this.eogRepository.searchPage(
+                this.searchParams(searchAndPagination),
+                page,
+                size,
+                this.sortOf(searchAndPagination),
+            )
         ).mapAsync((a) => this.mapper.toDto(a));
+    }
+
+    private sortOf(searchAndPagination?: SearchRequest): GroupSort | undefined {
+        if (searchAndPagination?.sortBy && searchAndPagination.sortRotation) {
+            return {
+                field: searchAndPagination.sortBy,
+                direction: searchAndPagination.sortRotation,
+            };
+        }
+        return undefined;
     }
 
     searchParams(
@@ -312,41 +299,19 @@ export class EntityOwnershipGroupService {
             | (EntityOwnershipGroupSearchDTO & SearchRequest)
             | undefined,
     ) {
-        const s: any = {};
-        if (searchAndPagination?.description) {
-            s.description = {
-                $regex: new RegExp(searchAndPagination.description, 'i'),
-            };
-        }
-        if (searchAndPagination?.name) {
-            s.name = {
-                $regex: new RegExp(searchAndPagination.name, 'i'),
-            };
-        }
-        if (searchAndPagination?.memberUserId) {
-            s['userCapabilities.userId'] = searchAndPagination.memberUserId;
-        }
-        return s;
+        return {
+            descriptionContains: searchAndPagination?.description || undefined,
+            nameContains: searchAndPagination?.name || undefined,
+            memberUserId: searchAndPagination?.memberUserId || undefined,
+        };
     }
 
     searchByUserId(
         userId: string,
         requestedCapabilities?: number[][],
     ): Promise<EntityOwnershipGroupCommonDTO[]> {
-        const capabilityFilter = requestedCapabilities?.length
-            ? {
-                $or: requestedCapabilities.map((capabilities) => ({
-                    'userCapabilities.groupCapabilities': { $all: capabilities },
-                })),
-            }
-            : {};
-
-        return this.eogModel
-            .find({
-                'userCapabilities.userId': userId,
-                ...capabilityFilter,
-            })
-            .exec()
+        return this.eogRepository
+            .findByMember(userId, requestedCapabilities)
             .then((entities) => entities.map((e) => this.mapper.toDto(e)));
     }
 
@@ -379,7 +344,7 @@ export class EntityOwnershipGroupService {
 
         group.userCapabilities = group.userCapabilities || [];
         group.userCapabilities.push(userCapability);
-        await (group as any).save();
+        await this.eogRepository.save(group);
         return this.mapper.toDto(group);
     }
 
@@ -443,7 +408,7 @@ export class EntityOwnershipGroupService {
         userCapability: EOGUserCapabilityDTO,
         currentUser?: UserAuthBackendDTO,
     ): Promise<EntityOwnershipGroupCommonDTO> {
-        const group = await this.eogModel.findById(groupId);
+        const group = await this.eogRepository.findById(groupId);
 
         if (!group) {
             throw new Error('EntityOwnershipGroup not found');
@@ -486,23 +451,7 @@ export class EntityOwnershipGroupService {
         groupId: string,
         group: EntityOwnershipGroup,
     ) {
-        const expectedVersion = (group as any).__v;
-        const updateResult = await this.eogModel.updateOne(
-            {
-                _id: groupId,
-                __v: expectedVersion,
-            },
-            {
-                $set: {
-                    userCapabilities: group.userCapabilities,
-                },
-                $inc: {
-                    __v: 1,
-                },
-            },
-        );
-
-        if (updateResult.modifiedCount === 0) {
+        if (!(await this.eogRepository.saveMembersIfUnchanged(group))) {
             throw new ConflictException(
                 `Entity Ownership Group ${groupId} was modified concurrently. Please retry.`,
             );
@@ -551,15 +500,13 @@ export class EntityOwnershipGroupService {
             return;
         }
 
-        let existingInvite = await this.eogInvitationModel
-            .findOne({
-                entityOwnershipGroupId: groupId,
-                invitedUserName: userCapability.userLogin,
-            })
-            .exec();
+        let existingInvite = await this.invitationRepository.findForGroupAndInvitedUser(
+            groupId,
+            userInvited.id,
+        );
         const eogCapabilities = userCapability.entityCapabilities;
         if (!existingInvite) {
-            existingInvite = new this.eogInvitationModel({
+            existingInvite = this.invitationRepository.newModel({
                 invitedUserName: `${userInvited.name} ${userInvited.surname}`,
                 invitedUserId: userInvited.id,
                 invitedByUserId: currentUser.id,
@@ -574,7 +521,7 @@ export class EntityOwnershipGroupService {
             });
         }
 
-        await existingInvite.save();
+        await this.invitationRepository.save(existingInvite);
 
         await this.emailService.sendEmail(
             userInvited,
@@ -601,9 +548,7 @@ export class EntityOwnershipGroupService {
         inviteId: string,
         currentUser: UserAuthBackendDTO,
     ): Promise<void> {
-        const invite = await this.eogInvitationModel.findOne({
-            _id: inviteId,
-        });
+        const invite = await this.invitationRepository.findById(inviteId);
         if (!invite) {
             throw new Error('Invitation not found');
         }
@@ -631,48 +576,33 @@ export class EntityOwnershipGroupService {
         await this.addUserCapability(group._id!, userCapability);
 
         // Davet kullanıldıktan sonra silinir
-        await this.eogInvitationModel.deleteOne({ _id: invite._id }).exec();
+        await this.invitationRepository.deleteById(invite._id);
         await this.removeUserInEntityCapability(group, invite);
     }
 
-    private async removeUserInEntityCapability(group: EntityOwnershipGroup, invite: Document<unknown, {}, EntityOwnershipGroupInvitation, {}> & EntityOwnershipGroupInvitation & { _id: Types.ObjectId; } & { __v: number; }) {
-        await this.eoModel
-            .updateMany(
-                {
-                    entityOwnershipGroupId: group._id!,
-                    userCapabilities: {
-                        $elemMatch: { userId: invite.invitedUserId },
-                    },
-                },
-                {
-                    $pull: {
-                        userCapabilities: { userId: invite.invitedUserId },
-                    },
-                }
-            )
-            .exec();
+    private async removeUserInEntityCapability(group: EntityOwnershipGroup, invite: EntityOwnershipGroupInvitation) {
+        await this.eoRepository.removeUserFromGroupOwnerships(
+            String(group._id),
+            invite.invitedUserId,
+        );
     }
 
     async removeInvitationAdmin(invitationId: string) {
-        await this.eogInvitationModel.findByIdAndDelete(invitationId);
+        await this.invitationRepository.deleteById(invitationId);
     }
 
     async refuseUserCapabilityInvite(
         inviteId: string,
         currentUser: UserAuthBackendDTO,
     ) {
-        await this.eogInvitationModel.findOneAndDelete({
-            _id: inviteId,
-            invitedUserId: currentUser.id,
-        });
+        await this.invitationRepository.deleteForInvitedUser(inviteId, currentUser.id);
     }
 
     async fetchCurrentUserInvitations(
         currentUserId: string,
     ): Promise<EOGUserCapabilityInvitationDTO[]> {
-        return this.eogInvitationModel
-            .find({ invitedUserId: currentUserId })
-            .exec()
+        return this.invitationRepository
+            .listForInvitedUser(currentUserId)
             .then((invitations) =>
                 invitations.map((invite) => this.invitationToDto(invite)),
             );
@@ -708,9 +638,8 @@ export class EntityOwnershipGroupService {
     async fetchUserCapabilityInvitations(
         id: string,
     ): Promise<EOGUserCapabilityInvitationDTO[]> {
-        return this.eogInvitationModel
-            .find({ entityOwnershipGroupId: id })
-            .exec()
+        return this.invitationRepository
+            .listForGroup(id)
             .then((invitations) =>
                 invitations.map((invite) => this.invitationToDto(invite)),
             );

@@ -1,8 +1,9 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+import type { IEntityOwnershipGroupInvitationModel } from '@ubs-platform/users-repository';
 import { EntityOwnershipGroupEntityCapability } from './entity-ownership-group-entity-capability';
 
 @Schema()
-export class EntityOwnershipGroupInvitation {
+export class EntityOwnershipGroupInvitation implements IEntityOwnershipGroupInvitationModel {
     _id?: any;
 
     @Prop(String)

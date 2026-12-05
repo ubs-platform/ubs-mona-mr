@@ -1,8 +1,14 @@
 /// <reference types="jest" />
 import { Test } from '@nestjs/testing';
-import { getModelToken } from '@nestjs/mongoose';
 import { BadRequestException } from '@nestjs/common';
-import { EntityOwnership, EntityOwnershipGroup } from '@ubs-platform/users-entity-mongo';
+import {
+    MongoEntityOwnershipGroupRepository,
+    MongoEntityOwnershipRepository,
+} from '@ubs-platform/users-entity-mongo';
+import {
+    ENTITY_OWNERSHIP_GROUP_REPOSITORY,
+    ENTITY_OWNERSHIP_REPOSITORY,
+} from '@ubs-platform/users-repository';
 import { Capability } from '@ubs-platform/users-common';
 import { EntityOwnershipService } from './entity-ownership.service';
 import { EntityOwnershipMapper } from '../mapper/entity-ownership.mapper';
@@ -24,8 +30,9 @@ describe('EntityOwnershipService search v2', () => {
         eogModel.findById.mockReturnValue(chain(null));
         const module = await Test.createTestingModule({ providers: [
             EntityOwnershipService,
-            { provide: getModelToken(EntityOwnership.name), useValue: eoModel },
-            { provide: getModelToken(EntityOwnershipGroup.name), useValue: eogModel },
+            // The real Mongo repositories over mocked models: the expected filters stay Mongo filters.
+            { provide: ENTITY_OWNERSHIP_REPOSITORY, useFactory: () => new MongoEntityOwnershipRepository(eoModel as never) },
+            { provide: ENTITY_OWNERSHIP_GROUP_REPOSITORY, useFactory: () => new MongoEntityOwnershipGroupRepository(eogModel as never) },
             { provide: EntityOwnershipMapper, useValue: { toDto: (a: unknown) => a } },
             { provide: UserService, useValue: userService },
         ] }).compile();

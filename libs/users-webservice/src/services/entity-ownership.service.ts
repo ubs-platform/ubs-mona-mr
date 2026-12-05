@@ -1,10 +1,13 @@
-import { BadRequestException, ConflictException, Injectable, Logger } from '@nestjs/common';
-import { FilterQuery, isValidObjectId, Model } from 'mongoose';
+import { BadRequestException, ConflictException, Inject, Injectable, Logger } from '@nestjs/common';
 import {
-    EntityOwnership,
-    EntityOwnershipGroup,
-} from '@ubs-platform/users-entity-mongo';
-import { InjectModel } from '@nestjs/mongoose';
+    ENTITY_OWNERSHIP_GROUP_REPOSITORY,
+    ENTITY_OWNERSHIP_REPOSITORY,
+    type IEntityOwnershipGroupModel as EntityOwnershipGroup,
+    type IEntityOwnershipGroupRepository,
+    type IEntityOwnershipModel as EntityOwnership,
+    type IEntityOwnershipRepository,
+    type OwnershipQuery,
+} from '@ubs-platform/users-repository';
 import { EntityOwnershipMapper } from '../mapper/entity-ownership.mapper';
 import {
     Capability,
@@ -41,15 +44,6 @@ function requireFields<T extends object, K extends keyof T>(
     }
 }
 
-/**
- * İçinde boş bir alt dizi olan sorgu "herhangi bir yetki" demektir (hasCapabilityFromInnerArray ile aynı anlam).
- * Mongo'da `$all: []` hiçbir şeyle eşleşmediği için bu durumda filtre uygulanmaz.
- */
-function capabilityFilter(requested?: number[][]): Record<string, unknown> {
-    if (!requested?.length || requested.some((c) => !c?.length)) return {};
-    return { $or: requested.map((cap) => ({ capabilities: { $all: cap } })) };
-}
-
 /** Override rolündeki (ADMIN olmayan) kullanıcıya verilen yetkiler */
 const OVERRIDE_ROLE_CAPABILITIES = [Capability.VIEW, Capability.ADD, Capability.EDIT, Capability.DELETE];
 
@@ -62,10 +56,10 @@ export class EntityOwnershipService {
     readonly APPLY_TK_LOTUS_MIGRATIONS = process.env['APPLY_TK_LOTUS_MIGRATIONS'] === undefined || process.env['APPLY_TK_LOTUS_MIGRATIONS'] === 'true';
 
     constructor(
-        @InjectModel(EntityOwnership.name)
-        private eoModel: Model<EntityOwnership>,
-        @InjectModel(EntityOwnershipGroup.name)
-        private eogModel: Model<EntityOwnershipGroup>,
+        @Inject(ENTITY_OWNERSHIP_REPOSITORY)
+        private eoRepository: IEntityOwnershipRepository,
+        @Inject(ENTITY_OWNERSHIP_GROUP_REPOSITORY)
+        private eogRepository: IEntityOwnershipGroupRepository,
         private userService: UserService,
         private mapper: EntityOwnershipMapper,
     ) { }
@@ -78,9 +72,7 @@ export class EntityOwnershipService {
     }
 
     private async migrateCapabilities() {
-        const allEntities = await this.eoModel.find({
-            'userCapabilities.capability': { $exists: true },
-        });
+        const allEntities = await this.eoRepository.findWithLegacyCapabilities();
         for (const entity of allEntities) {
             let updated = false;
             for (const userCap of entity.userCapabilities) {
@@ -91,8 +83,7 @@ export class EntityOwnershipService {
                 }
             }
             if (updated) {
-                entity.markModified('userCapabilities');
-                await entity.save();
+                await this.eoRepository.save(entity);
                 this.logger.log(
                     `Updated entity ${entity.entityGroup}/${entity.entityName}/${entity.entityId} to new capability structure.`,
                 );
@@ -105,7 +96,7 @@ export class EntityOwnershipService {
     // ---------------------------------------------------------------------
 
     /**
-     * Tüm ownership aramalarının kullandığı tek filtre.
+     * Tüm ownership aramalarının kullandığı tek sorgu.
      * - entityGroup / entityName / entityId: verilmişse birebir eşleşir.
      * - entityOwnershipGroupId: verilmişse ownership o gruba ait olmalıdır.
      * - userId: verilmişse kullanıcı ya ownership'te doğrudan istenen yetkiyle bulunmalı ya da ownership'in bağlı olduğu
@@ -113,63 +104,43 @@ export class EntityOwnershipService {
      *   entityOwnershipGroupId ile birlikte verilirse iki koşul VE ile bağlanır.
      * - requestedCapabilities yalnızca userId ile anlamlıdır; kullanıcı yoksa yetki "kimin için" sorusu cevapsız kalır.
      */
-    private async buildFilter(
+    private async buildQuery(
         s: EntityOwnershipUserSearchV2,
         excludeNullEntityId: boolean,
-    ): Promise<FilterQuery<EntityOwnership>> {
-        const filter: FilterQuery<EntityOwnership> = {};
-        if (s.entityGroup) filter.entityGroup = s.entityGroup;
-        if (s.entityName) filter.entityName = s.entityName;
-        if (s.entityId) filter.entityId = String(s.entityId);
-        else if (excludeNullEntityId) filter.entityId = { $ne: null };
-        if (s.entityOwnershipGroupId) filter.entityOwnershipGroupId = s.entityOwnershipGroupId;
-
+    ): Promise<OwnershipQuery> {
+        const query: OwnershipQuery = {
+            entityGroup: s.entityGroup,
+            entityName: s.entityName,
+            entityId: s.entityId,
+            requireEntityId: excludeNullEntityId,
+            entityOwnershipGroupId: s.entityOwnershipGroupId,
+        };
         if (s.userId) {
-            const groupIds = await this.findAccessibleGroupIds(s);
-            filter.$or = [
-                {
-                    userCapabilities: {
-                        $elemMatch: { userId: s.userId, ...capabilityFilter(s.requestedCapabilities) },
-                    },
-                },
-                ...(groupIds.length ? [{ entityOwnershipGroupId: { $in: groupIds } }] : []),
-            ];
+            query.access = {
+                userId: s.userId,
+                requestedCapabilities: s.requestedCapabilities,
+                viaGroupIds: await this.findAccessibleGroupIds(s),
+            };
         }
-        return filter;
+        return query;
     }
 
     /** Kullanıcının bu entity türü için istenen yetkiye sahip olduğu grupların id'leri */
     private async findAccessibleGroupIds(s: EntityOwnershipUserSearchV2): Promise<string[]> {
-        if (s.entityOwnershipGroupId && !isValidObjectId(s.entityOwnershipGroupId)) return [];
-        const groups = await this.eogModel
-            .find(
-                {
-                    ...(s.entityOwnershipGroupId ? { _id: s.entityOwnershipGroupId } : {}),
-                    userCapabilities: {
-                        $elemMatch: {
-                            userId: s.userId,
-                            entityCapabilities: {
-                                $elemMatch: {
-                                    ...(s.entityGroup ? { entityGroup: s.entityGroup } : {}),
-                                    ...(s.entityName ? { entityName: s.entityName } : {}),
-                                    ...capabilityFilter(s.requestedCapabilities),
-                                },
-                            },
-                        },
-                    },
-                },
-                { _id: 1 },
-            )
-            .lean()
-            .exec();
-        return groups.map((g) => String(g._id));
+        return this.eogRepository.findIdsWithMemberEntityCapability({
+            userId: s.userId!,
+            groupId: s.entityOwnershipGroupId,
+            entityGroup: s.entityGroup,
+            entityName: s.entityName,
+            requestedCapabilities: s.requestedCapabilities,
+        });
     }
 
     private async findOwnerships(
         s: EntityOwnershipUserSearchV2,
         excludeNullEntityId: boolean,
     ): Promise<EntityOwnership[]> {
-        return this.eoModel.find(await this.buildFilter(s, excludeNullEntityId)).exec();
+        return this.eoRepository.findMany(await this.buildQuery(s, excludeNullEntityId));
     }
 
     /** Ownership kayıtlarını döner. entityGroup ve entityName zorunludur. */
@@ -182,11 +153,7 @@ export class EntityOwnershipService {
     /** Yalnızca entityId'leri döner. entityGroup, entityName ve userId ya da entityOwnershipGroupId zorunludur. */
     public async searchEntityIdsV2(s: EntityOwnershipUserSearchV2): Promise<string[]> {
         this.validateEntityIdSearch(s, 'searchEntityIdsV2');
-        const found = await this.eoModel
-            .find(await this.buildFilter(s, true), { entityId: 1 })
-            .lean()
-            .exec();
-        return found.map((a) => String(a.entityId));
+        return this.eoRepository.findEntityIds(await this.buildQuery(s, true));
     }
 
     /**
@@ -205,20 +172,14 @@ export class EntityOwnershipService {
                 `searchEntityIdsPagedV2: size 1 ile ${MAX_ENTITY_ID_PAGE_SIZE} arasında bir tam sayı olmalıdır`,
             );
         }
-        const filter = await this.buildFilter(s, true);
-        const [found, total] = await Promise.all([
-            this.eoModel
-                .find(filter, { entityId: 1 })
-                .sort({ _id: -1 })
-                .skip(page * size)
-                .limit(size)
-                .lean()
-                .exec(),
-            this.eoModel.countDocuments(filter).exec(),
-        ]);
+        const { ids, total } = await this.eoRepository.findEntityIdsPage(
+            await this.buildQuery(s, true),
+            page,
+            size,
+        );
         const maxPagesIndex = Math.max(Math.ceil(total / size) - 1, 0);
         return new RawSearchResult(
-            found.map((a) => String(a.entityId)),
+            ids,
             page,
             size,
             total,
@@ -249,19 +210,18 @@ export class EntityOwnershipService {
     ): Promise<Optional<UserCapabilityDTO>> {
         requireFields(s, ['entityGroup', 'entityName', 'entityId', 'userId'], 'findUserCapabilityV2');
 
-        const ownership = await this.eoModel
-            .findOne({ entityGroup: s.entityGroup, entityName: s.entityName, entityId: String(s.entityId) })
-            .exec();
+        const ownership = await this.eoRepository.findOneByIdentity({
+            entityGroup: s.entityGroup,
+            entityName: s.entityName,
+            entityId: String(s.entityId),
+        });
         if (!ownership) return null;
         if (s.entityOwnershipGroupId && ownership.entityOwnershipGroupId !== s.entityOwnershipGroupId) return null;
 
         const direct = this.findUserCapabilityInEntity(ownership, s.userId, s.requestedCapabilities);
         if (direct) return direct;
 
-        const group =
-            ownership.entityOwnershipGroupId && isValidObjectId(ownership.entityOwnershipGroupId)
-                ? await this.eogModel.findById(ownership.entityOwnershipGroupId).exec()
-                : null;
+        const group = await this.eogRepository.findByIdOrNull(ownership.entityOwnershipGroupId);
 
         const fromGroup = this.findUserCapabilityInGroup(group, s);
         if (fromGroup) return fromGroup;
@@ -392,7 +352,7 @@ export class EntityOwnershipService {
     }
 
     async hasOwnershipsByEogId(eogId: string): Promise<boolean> {
-        return !!(await this.eoModel.exists({ entityOwnershipGroupId: eogId }));
+        return this.eoRepository.existsForGroup(eogId);
     }
 
     private fromUserSearch(eo: EntityOwnershipUserSearch): EntityOwnershipUserSearchV2 {
@@ -414,15 +374,11 @@ export class EntityOwnershipService {
             throw new BadRequestException('A team and an entity identity are required');
         }
         const identity = { entityGroup: dto.entityGroup, entityName: dto.entityName, entityId: dto.entityId };
-        try {
-            await this.eoModel.updateOne(identity, { $setOnInsert: {
-                ...identity, entityOwnershipGroupId: dto.entityOwnershipGroupId,
-                userCapabilities: [], overriderRoles: dto.overriderRoles,
-            } }, { upsert: true });
-        } catch (error: unknown) {
-            if (typeof error !== 'object' || error === null || !('code' in error) || error.code !== 11000) throw error;
-        }
-        const ownership = await this.eoModel.findOne(identity).exec();
+        await this.eoRepository.insertIfMissing(identity, {
+            entityOwnershipGroupId: dto.entityOwnershipGroupId,
+            userCapabilities: [], overriderRoles: dto.overriderRoles,
+        });
+        const ownership = await this.eoRepository.findOneByIdentity(identity);
         if (!ownership || ownership.entityOwnershipGroupId !== dto.entityOwnershipGroupId || ownership.userCapabilities.length) {
             throw new ConflictException('Entity already has a different owner');
         }
@@ -430,17 +386,17 @@ export class EntityOwnershipService {
 
     public async edit(eoDto: EntityOwnershipDTO): Promise<void> {
         this.logger.debug('EO EDIT', eoDto.entityGroup, eoDto.entityId, eoDto.entityName);
-        const entity = await this.eoModel.findOne(this.identityOf(eoDto)).exec();
+        const entity = await this.eoRepository.findOneByIdentity(this.identityOf(eoDto));
         if (!entity) {
             throw new Error('EntityOwnership not found for edit.');
         }
         this.mapper.toEntityEditWithMembers(entity, eoDto);
-        await entity.save();
+        await this.eoRepository.save(entity);
     }
 
     async insert(eoDto: EntityOwnershipDTO): Promise<void> {
         this.logger.debug('EO INSERT', eoDto.entityGroup, eoDto.entityId, eoDto.entityName);
-        const existing = await this.eoModel.findOne(this.identityOf(eoDto)).exec();
+        const existing = await this.eoRepository.findOneByIdentity(this.identityOf(eoDto));
         let entity;
         if (existing) {
             entity = existing;
@@ -448,7 +404,7 @@ export class EntityOwnershipService {
         } else {
             entity = this.mapper.toEntity(eoDto);
         }
-        await entity.save();
+        await this.eoRepository.save(entity);
     }
 
     /**
@@ -459,18 +415,8 @@ export class EntityOwnershipService {
         requireFields(oe, ['entityGroup', 'entityName', 'entityId', 'userId'], 'insertUserCapability');
         const identity = this.identityOf(oe);
 
-        const updated = await this.eoModel.updateOne(
-            { ...identity, 'userCapabilities.userId': oe.userId },
-            { $set: { 'userCapabilities.$[related].capabilities': oe.capabilities } },
-            { arrayFilters: [{ 'related.userId': oe.userId }] },
-        );
-        if (updated.matchedCount > 0) return;
-
-        const pushed = await this.eoModel.updateOne(
-            { ...identity, 'userCapabilities.userId': { $ne: oe.userId } },
-            { $push: { userCapabilities: { userId: oe.userId, capabilities: oe.capabilities } } },
-        );
-        if (pushed.matchedCount === 0) {
+        const found = await this.eoRepository.setUserCapabilities(identity, oe.userId, oe.capabilities);
+        if (!found) {
             this.logger.warn('User capability eklenemedi (ownership bulunamadı):', identity);
         }
     }
@@ -481,16 +427,14 @@ export class EntityOwnershipService {
      * kaldırılır. Bugün bir kullanıcının tek yetkisi olduğu için (LIBRARY ile EDIT bir arada olmuyor) sorun yaratmıyor.
      * Birden fazla yetki bir arada tutulmaya başlanırsa burası yalnızca istenen yetkileri $pull edecek şekilde değişmeli.
      */
-    public async removeUserCapability(eo: EntityOwnershipUserCheck) {
+    public async removeUserCapability(eo: EntityOwnershipUserCheck): Promise<void> {
         requireFields(eo, ['entityGroup', 'entityName', 'entityId', 'userId'], 'removeUserCapability');
-        return this.eoModel.updateOne(this.identityOf(eo), {
-            $pull: { userCapabilities: { userId: eo.userId } },
-        });
+        await this.eoRepository.removeUser(this.identityOf(eo), eo.userId);
     }
 
     public async deleteOwnership(sk: EntityOwnershipSearch): Promise<void> {
         requireFields(sk, ['entityGroup', 'entityName', 'entityId'], 'deleteOwnership');
-        await this.eoModel.deleteOne(this.identityOf(sk));
+        await this.eoRepository.deleteByIdentity(this.identityOf(sk));
     }
 
     private identityOf(o: { entityGroup?: string; entityName?: string; entityId?: string }) {

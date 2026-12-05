@@ -1,7 +1,8 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+import type { IEmailChangeRequestModel } from '@ubs-platform/users-repository';
 
 @Schema()
-export class EmailChangeRequest {
+export class EmailChangeRequest implements IEmailChangeRequestModel {
   _id?: any;
 
   @Prop()

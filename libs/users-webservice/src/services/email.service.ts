@@ -2,7 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import { ClientKafka } from '@nestjs/microservices';
 import { EmailDto } from '../dto/email.dto';
 import { UserDTO, UserFullDto } from '@ubs-platform/users-common';
-import { User } from '@ubs-platform/users-entity-mongo';
+import type { IUserModel as User } from '@ubs-platform/users-repository';
 import { MICROSERVICE_CLIENT } from '@ubs-platform/microservice-setup-util';
 
 @Injectable()

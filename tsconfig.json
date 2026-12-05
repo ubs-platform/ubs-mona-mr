@@ -173,6 +173,12 @@
                 "libs/users-microservice-helper/src"
             ],
             "@ubs-platform/users-roles": ["libs/users-roles/src"],
+            "@ubs-platform/users-repository": [
+                "libs/users-repository/src"
+            ],
+            "@ubs-platform/users-repository/*": [
+                "libs/users-repository/src/*"
+            ],
             "@ubs-platform/users-webservice": ["libs/users-webservice/src"],
             "@ubs-platform/users-webservice/*": ["libs/users-webservice/src/*"],
             "@ubs-platform/web-proxy": ["libs/web-proxy/src"],
