@@ -1,5 +1,4 @@
 import {
-    BadRequestException,
     Inject,
     Injectable,
     NotFoundException,
@@ -16,22 +15,16 @@ import {
     UserGeneralInfoDTO,
     PasswordChangeDto,
     UserCreateDTO,
-    UserRegisterDTO,
     UserDTO,
     UserAuth,
     UserFullDto,
     UserAuthBackendDTO,
-    ErrorInformations,
-    UBSUsersErrorConsts,
 } from '@ubs-platform/users-common';
 import { ClientKafka } from '@nestjs/microservices';
-import { EmailDto } from '../dto/email.dto';
-import { randomUUID } from 'crypto';
 import { EmailService } from './email.service';
 import { UserCommonService } from './user-common.service';
 import { UserKafkaEvents } from '@ubs-platform/users-consts';
 import { UserAdminSearch } from 'libs/users-common/src/user-admin-search.dto';
-import { exec } from 'child_process';
 import { MICROSERVICE_CLIENT } from '@ubs-platform/microservice-setup-util';
 import { CacheManagerService } from '@ubs-platform/cache-manager';
 
