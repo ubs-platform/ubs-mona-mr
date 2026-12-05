@@ -3,10 +3,11 @@ import type {
     ChatMessageSenderType,
     TextAssitantStage,
 } from '@ubs-platform/superlama-common';
+import type { IChatMessageModel } from '@ubs-platform/superlama-repository';
 
 @Schema()
-export class ChatMessage {
-    _id: String;
+export class ChatMessage implements IChatMessageModel {
+    _id: string;
     @Prop({ type: Date }) createdAt: Date;
     @Prop({ type: Date }) updatedAt: Date;
     @Prop({ type: Date }) assistantStartedAt: Date;
@@ -21,6 +22,8 @@ export class ChatMessage {
     @Prop({ type: String }) senderId: string;
     @Prop({ type: String }) sessionId: string;
     @Prop({ type: String }) moderationNoteWarning: string;
+    /** For an assistant message: the user message it answers. */
+    @Prop({ type: String }) assistantTargetMessageId?: string;
     // @Prop({ type: String }) userMessageAnswerStatus:
     //     | 'WAITING'
     //     | 'WORKING'

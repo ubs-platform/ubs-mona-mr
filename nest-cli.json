@@ -73,6 +73,15 @@
         "tsConfigPath": "libs/cscd-entity-mongo/tsconfig.lib.json"
       }
     },
+    "cscd-repository": {
+      "type": "library",
+      "root": "libs/cscd-repository",
+      "entryFile": "index",
+      "sourceRoot": "libs/cscd-repository/src",
+      "compilerOptions": {
+        "tsConfigPath": "libs/cscd-repository/tsconfig.lib.json"
+      }
+    },
     "cscd-webservice": {
       "type": "library",
       "root": "libs/cscd-webservice",
@@ -404,6 +413,15 @@
       "sourceRoot": "libs/superlama-entity-mongo/src",
       "compilerOptions": {
         "tsConfigPath": "libs/superlama-entity-mongo/tsconfig.lib.json"
+      }
+    },
+    "superlama-repository": {
+      "type": "library",
+      "root": "libs/superlama-repository",
+      "entryFile": "index",
+      "sourceRoot": "libs/superlama-repository/src",
+      "compilerOptions": {
+        "tsConfigPath": "libs/superlama-repository/tsconfig.lib.json"
       }
     },
     "superlama-webservice": {

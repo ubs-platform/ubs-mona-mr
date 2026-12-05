@@ -1,6 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { getModelToken } from '@nestjs/mongoose';
-import { Country, Locality, Subdivision } from '@ubs-platform/cscd-entity-mongo';
+import { CSCD_REPOSITORY } from '@ubs-platform/cscd-repository';
 import { CscdWebserviceService } from './cscd-webservice.service';
 
 describe('CscdWebserviceService', () => {
@@ -10,9 +9,7 @@ describe('CscdWebserviceService', () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         CscdWebserviceService,
-        { provide: getModelToken(Country.name), useValue: {} },
-        { provide: getModelToken(Subdivision.name), useValue: {} },
-        { provide: getModelToken(Locality.name), useValue: {} },
+        { provide: CSCD_REPOSITORY, useValue: {} },
       ],
     }).compile();
 

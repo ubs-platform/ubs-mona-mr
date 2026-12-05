@@ -1,8 +1,13 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+import type {
+    ICountryModel,
+    ILocalityModel,
+    ISubdivisionModel,
+} from '@ubs-platform/cscd-repository';
 
 
 @Schema()
-export class Locality {
+export class Locality implements ILocalityModel {
     _id?: string;
 
     @Prop({ type: String })
@@ -21,7 +26,7 @@ export class Locality {
 }
 
 @Schema()
-export class Subdivision {
+export class Subdivision implements ISubdivisionModel {
     _id?: string;
 
     @Prop({ type: String })
@@ -41,7 +46,7 @@ export class Subdivision {
 
 
 @Schema()
-export class Country {
+export class Country implements ICountryModel {
     _id?: string;
 
     @Prop({ type: String })

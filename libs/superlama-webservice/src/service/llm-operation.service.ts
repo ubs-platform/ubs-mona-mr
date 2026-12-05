@@ -1,8 +1,4 @@
 import { Injectable } from '@nestjs/common';
-import { InjectModel } from '@nestjs/mongoose';
-import { ChatMessage } from '@ubs-platform/superlama-entity-mongo';
-import { Model } from 'mongoose';
-import { ChatSession } from '@ubs-platform/superlama-entity-mongo';
 import Ollama, { ChatResponse } from 'ollama';
 import { ChatMessageDTO, LlmModelDto } from '@ubs-platform/superlama-common';
 import { Observable } from 'rxjs';

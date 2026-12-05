@@ -1,7 +1,5 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
-import { InjectModel } from '@nestjs/mongoose';
-import { Model } from 'mongoose';
-import { Country, Locality, Subdivision } from '@ubs-platform/cscd-entity-mongo';
+import { Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { CSCD_REPOSITORY, type ICscdRepository } from '@ubs-platform/cscd-repository';
 import {
     CountryDTO,
     LocalityDTO,
@@ -36,44 +34,35 @@ interface CscdSourceCountry {
 export class CscdWebserviceService {
     readonly COUNTRIES_SUBDIVISIONS = ['US', 'CA', "AU", "DE", "BR", "IN", "MX", "RU", "CH", "AR", "BE", "CL", "ES", "IT", "JP", "NL", "PL", "SE"];
     constructor(
-        @InjectModel(Country.name) private readonly countryModel: Model<Country>,
-        @InjectModel(Subdivision.name)
-        private readonly subdivisionModel: Model<Subdivision>,
-        @InjectModel(Locality.name) private readonly localityModel: Model<Locality>,
+        @Inject(CSCD_REPOSITORY) private readonly cscd: ICscdRepository,
     ) { }
 
     async getCountries(): Promise<CountryDTO[]> {
-        const countries = await this.countryModel.find().sort({ name: 1 }).exec();
+        const countries = await this.cscd.listCountries();
         return countries.map(CscdMapper.countryToDto);
     }
 
     async getSubdivisions(countryCode: string): Promise<SubdivisionDTO[]> {
-        const country = await this.countryModel.findOne({ code: countryCode }).exec();
+        const country = await this.cscd.findCountry(countryCode);
         if (!country) {
             throw new NotFoundException(`Country '${countryCode}' was not found`);
         }
 
-        const subdivisions = await this.subdivisionModel
-            .find({ countryCode })
-            .sort({ name: 1 })
-            .exec();
+        const subdivisions = await this.cscd.listSubdivisions(countryCode);
         return subdivisions.map(CscdMapper.subdivisionToDto);
     }
 
     async getLocalities(countryCode: string, subdivisionCode: string): Promise<LocalityDTO[]> {
-        const localities = await this.localityModel
-            .find({ countryCode, subdivisionCode })
-            .sort({ name: 1 })
-            .exec();
+        const localities = await this.cscd.listLocalities(countryCode, subdivisionCode);
         return localities.map(CscdMapper.localityToDto);
     }
 
     async getCountryDetails(localityInfoRequest: LocalityInfoRequest): Promise<LocalityInfoResponse> {
         const { countryCode, subdivisionCode, localityCode } = localityInfoRequest;
         return await Promise.all([
-            this.countryModel.findOne({ code: countryCode }).exec(),
-            this.subdivisionModel.findOne({ countryCode, code: subdivisionCode }).exec(),
-            this.localityModel.findOne({ countryCode, subdivisionCode, code: localityCode }).exec(),
+            this.cscd.findCountry(countryCode),
+            this.cscd.findSubdivision(countryCode, subdivisionCode),
+            this.cscd.findLocality(countryCode, subdivisionCode, localityCode),
         ]).then(([country, subdivision, locality]) => {
             if (!country) {
                 throw new NotFoundException(`Country '${countryCode}' was not found`);
@@ -101,19 +90,14 @@ export class CscdWebserviceService {
      */
     async initializeData(): Promise<void> {
         const reinit = process.env.CSCD_REINIT === 'true';
-        if (!reinit && (await this.countryModel.countDocuments().exec()) > 0) {
+        if (!reinit && (await this.cscd.countCountries()) > 0) {
             // Data already exists, so skip the import
             return;
         }
 
         if (reinit) {
-            Promise.all([
-                this.countryModel.deleteMany({}).exec(),
-                this.subdivisionModel.deleteMany({}).exec(),
-                this.localityModel.deleteMany({}).exec(),
-            ]).catch((err) => {
-                console.error('Failed to clear CSCD data:', err);
-            });
+            // Awaited: clearing in the background could delete the fresh import.
+            await this.cscd.deleteAll();
         }
         const { data } = await Axios.get<CscdSourceCountry[]>(
             'https://raw.githubusercontent.com/dr5hn/countries-states-cities-database/master/json/countries%2Bstates%2Bcities.json',
@@ -125,7 +109,7 @@ export class CscdWebserviceService {
             localeCode: country.tld?.replace(/^\./, ''),
             hasSubdivisions: this.COUNTRIES_SUBDIVISIONS.includes(country.iso2 || ''),
         }));
-        await this.countryModel.insertMany(countryDocs);
+        await this.cscd.insertCountries(countryDocs);
 
         const subdivisionDocs = data.flatMap((country) =>
             (country.states ?? []).map((state) => ({
@@ -134,7 +118,7 @@ export class CscdWebserviceService {
                 countryCode: country.iso2,
             })),
         );
-        await this.subdivisionModel.insertMany(subdivisionDocs);
+        await this.cscd.insertSubdivisions(subdivisionDocs);
 
         const localityDocs = data.flatMap((country) =>
             (country.states ?? []).flatMap((state) =>
@@ -147,7 +131,7 @@ export class CscdWebserviceService {
             ),
         );
         if (localityDocs.length > 0) {
-            await this.localityModel.insertMany(localityDocs);
+            await this.cscd.insertLocalities(localityDocs);
         }
     }
 

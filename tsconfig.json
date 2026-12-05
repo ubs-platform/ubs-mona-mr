@@ -38,6 +38,12 @@
             "@ubs-platform/cscd-entity-mongo/*": [
                 "libs/cscd-entity-mongo/src/*"
             ],
+            "@ubs-platform/cscd-repository": [
+                "libs/cscd-repository/src"
+            ],
+            "@ubs-platform/cscd-repository/*": [
+                "libs/cscd-repository/src/*"
+            ],
             "@ubs-platform/cscd-webservice": ["libs/cscd-webservice/src"],
             "@ubs-platform/cscd-webservice/*": ["libs/cscd-webservice/src/*"],
             "@ubs-platform/dynamic-queue": ["libs/dynamic-queue/src"],
@@ -162,6 +168,12 @@
             ],
             "@ubs-platform/superlama-entity-mongo/*": [
                 "libs/superlama-entity-mongo/src/*"
+            ],
+            "@ubs-platform/superlama-repository": [
+                "libs/superlama-repository/src"
+            ],
+            "@ubs-platform/superlama-repository/*": [
+                "libs/superlama-repository/src/*"
             ],
             "@ubs-platform/superlama-webservice": [
                 "libs/superlama-webservice/src"

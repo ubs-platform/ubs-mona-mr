@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { ChatMessage } from '@ubs-platform/superlama-entity-mongo';
+import type { IChatMessageModel as ChatMessage } from '@ubs-platform/superlama-repository';
 import { ChatMessageDTO } from '@ubs-platform/superlama-common';
 
 @Injectable()

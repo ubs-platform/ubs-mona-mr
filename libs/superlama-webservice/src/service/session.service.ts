@@ -1,30 +1,20 @@
-import { Inject, Injectable, NotFoundException } from '@nestjs/common';
-import { InjectModel } from '@nestjs/mongoose';
-import { ChatMessage } from '@ubs-platform/superlama-entity-mongo';
-import { Model } from 'mongoose';
-import { ChatSession, ChatSessionDoc } from '@ubs-platform/superlama-entity-mongo';
+import { Inject, Injectable } from '@nestjs/common';
 import {
-    ChatMessageDTO,
-    ChatMessageStreamDTO,
-    ChatSessionDTO,
-    UserSendingMessageDto,
-} from '@ubs-platform/superlama-common';
-import { UserAuthBackendDTO, UserDTO } from '@ubs-platform/users-common';
-import { ChatMessageMapper } from '../mapper/chat-message.mapper';
-import { Subject } from 'rxjs';
-import { LlmOperationService } from './llm-operation.service';
-import { ClientKafka } from '@nestjs/microservices';
-import { RealtimeChatFeederService } from './realtime-chat-feeder.service';
+    CHAT_SESSION_REPOSITORY,
+    type IChatSessionModel as ChatSession,
+    type IChatSessionRepository,
+} from '@ubs-platform/superlama-repository';
+import { ChatSessionDTO } from '@ubs-platform/superlama-common';
+import { UserAuthBackendDTO } from '@ubs-platform/users-common';
 import { SearchResult } from '@ubs-platform/crud-base-common';
-import { MongooseSearchUtil } from '@ubs-platform/crud-base';
 
 @Injectable()
 export class SessionService {
     // public
 
     constructor(
-        @InjectModel(ChatSession.name)
-        private chatSessionModel: Model<ChatSession>,
+        @Inject(CHAT_SESSION_REPOSITORY)
+        private sessions: IChatSessionRepository,
     ) {}
 
     async listSessions(
@@ -33,19 +23,7 @@ export class SessionService {
         page: number,
     ): Promise<SearchResult<ChatSessionDTO>> {
         return (
-            await MongooseSearchUtil.modelSearch<ChatSession>(
-                this.chatSessionModel,
-                size,
-                page,
-                { creationDate: -1 },
-                {
-                    $match: {
-                        userParticipantsIds: {
-                            $in: [user.id],
-                        },
-                    },
-                },
-            )
+            await this.sessions.findPageForParticipant(user.id, page, size)
         ).map((a) => this.sessionToDto(a));
     }
 

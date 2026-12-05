@@ -1,4 +1,8 @@
-import { Country, Locality, Subdivision } from '@ubs-platform/cscd-entity-mongo';
+import type {
+  ICountryModel as Country,
+  ILocalityModel as Locality,
+  ISubdivisionModel as Subdivision,
+} from '@ubs-platform/cscd-repository';
 import {
   CountryDTO,
   LocalityDTO,

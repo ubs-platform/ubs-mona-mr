@@ -1,8 +1,11 @@
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
-import { InjectModel } from '@nestjs/mongoose';
-import { ChatMessage, ChatMessageDoc } from '@ubs-platform/superlama-entity-mongo';
-import { Document, Model } from 'mongoose';
-import { ChatSession, ChatSessionDoc } from '@ubs-platform/superlama-entity-mongo';
+import {
+    CHAT_MESSAGE_REPOSITORY,
+    CHAT_SESSION_REPOSITORY,
+    type IChatMessageModel as ChatMessage,
+    type IChatMessageRepository,
+    type IChatSessionRepository,
+} from '@ubs-platform/superlama-repository';
 import {
     ChatMessageDTO,
     ChatMessageStreamDTO,
@@ -24,10 +27,10 @@ export class RealtimeChatFeederService {
     // public
 
     constructor(
-        @InjectModel(ChatMessage.name)
-        private chatMessageModel: Model<ChatMessage>,
-        @InjectModel(ChatSession.name)
-        private chatSessionModel: Model<ChatSession>,
+        @Inject(CHAT_MESSAGE_REPOSITORY)
+        private messages: IChatMessageRepository,
+        @Inject(CHAT_SESSION_REPOSITORY)
+        private sessions: IChatSessionRepository,
         private chatMapper: ChatMessageMapper,
         private llmOpService: LlmOperationService,
         @Inject(MICROSERVICE_CLIENT) private kafkaClient: ClientKafka,
@@ -35,15 +38,11 @@ export class RealtimeChatFeederService {
 
     @Cron('*/5 * * * * *')
     async handleCron() {
-        const parallels = await this.chatSessionModel.countDocuments({
-            llmAnswerStatus: 'CONTINUING',
-        });
+        const parallels = await this.sessions.countByStatus('CONTINUING');
         if (parallels > 0) {
             console.debug('Waiting for complete one');
         } else {
-            const waitings = await this.chatSessionModel.find({
-                llmAnswerStatus: 'WAITING',
-            });
+            const waitings = await this.sessions.findByStatus('WAITING');
             if (waitings.length > 0) {
                 this.generateAnswer(waitings[0]._id);
             }
@@ -64,7 +63,7 @@ export class RealtimeChatFeederService {
                     const allMsgs = allMsgs_
                         .reverse()
                         .map((a) => this.chatMapper.messageToDto(a));
-                    let assistantMessage = new this.chatMessageModel({
+                    let assistantMessage = this.messages.newModel({
                         sessionId: sessionId,
                         requestedLlmModel: lastUserMessage.requestedLlmModel,
                         moderationNoteWarning: '',
@@ -76,9 +75,9 @@ export class RealtimeChatFeederService {
                         thoughtTextContent: '',
                         systemTextContent: '',
                         textContent: '',
-                        assistantTargetMessageId: lastUserMessage._id,
+                        assistantTargetMessageId: String(lastUserMessage._id),
                     } as Partial<ChatMessage>);
-                    assistantMessage = await assistantMessage.save();
+                    assistantMessage = await this.messages.save(assistantMessage);
 
                     let assistantStage: TextAssitantStage = 'ANSWER';
 
@@ -150,7 +149,7 @@ export class RealtimeChatFeederService {
     }
 
     async saveGeneratedAnswer(stream: ChatMessageStreamDTO) {
-        let msg = await this.chatMessageModel.findById(stream._id);
+        const msg = await this.messages.findById(stream._id);
         if (msg) {
             if (msg.textAssistantStage != 'DONE') {
                 msg.assistantFinishedAt = new Date();
@@ -162,7 +161,7 @@ export class RealtimeChatFeederService {
                     "Session already completed but why come after done i don't know",
                 );
             }
-            await msg.save();
+            await this.messages.save(msg);
 
             if (msg.textAssistantStage == 'DONE') {
                 // exec(`kdialog --msgbox "Chat statusu tamamlandı"`);
@@ -178,11 +177,9 @@ export class RealtimeChatFeederService {
         sessionId: string,
         arg1: 'WAITING' | 'CONTINUING' | 'FINISHED',
     ) {
-        const session = (await this.chatSessionModel
-            .findById(sessionId)
-            .exec())!;
+        const session = (await this.sessions.findById(sessionId))!;
         session.llmAnswerStatus = arg1;
-        await session.save();
+        await this.sessions.save(session);
     }
 
     async finishSession(assistantMessage: ChatMessageDTO) {
@@ -195,13 +192,10 @@ export class RealtimeChatFeederService {
             subject = assistantMessage.textContent.substring(0, 10);
         }
 
-        const session = (await this.chatSessionModel
-            .findById(assistantMessage.sessionId)
-            .exec())!;
+        const session = (await this.sessions.findById(assistantMessage.sessionId))!;
         session.llmAnswerStatus = 'FINISHED';
-        
         session.subjectTitle = subject;
-        await session.save();
+        await this.sessions.save(session);
     }
 
     // async setSessionSubjectTitle(sessionId: string, str: string) {
@@ -215,22 +209,10 @@ export class RealtimeChatFeederService {
         beforeDate: String | Date = new Date(),
         lastChatMessageId?: String,
     ) {
-        if (beforeDate instanceof Date) {
-            beforeDate = beforeDate.toISOString();
-        }
-        const msgs = await this.chatMessageModel
-            .find({
-                sessionId,
-                createdAt: {
-                    $lte: beforeDate,
-                },
-                ...(lastChatMessageId
-                    ? { _id: { $not: lastChatMessageId } }
-                    : {}),
-            })
-            .sort({ createdAt: 'desc' })
-            .limit(10)
-            .exec();
-        return msgs;
+        return this.messages.findRecentBySession(
+            sessionId,
+            beforeDate instanceof Date ? beforeDate : String(beforeDate),
+            lastChatMessageId ? String(lastChatMessageId) : undefined,
+        );
     }
 }
