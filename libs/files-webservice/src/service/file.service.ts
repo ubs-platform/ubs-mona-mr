@@ -1,7 +1,9 @@
-import { BadRequestException, Injectable, Logger } from '@nestjs/common';
-import { FileDoc, FileModel } from '@ubs-platform/files-entity-mongo';
-import { Model } from 'mongoose';
-import { InjectModel } from '@nestjs/mongoose';
+import { BadRequestException, Inject, Injectable, Logger } from '@nestjs/common';
+import {
+    FILE_REPOSITORY,
+    type IFileModel as FileDoc,
+    type IFileRepository,
+} from '@ubs-platform/files-repository';
 import { FileMeta } from '../dto/file-meta';
 import { FileRequest } from '../dto/file-request';
 import sharp from 'sharp';
@@ -11,6 +13,7 @@ import { Cron } from '@nestjs/schedule';
 import { DynamicQueue } from '@ubs-platform/dynamic-queue';
 import { Optional } from '@ubs-platform/crud-base-common/utils';
 import { createHash } from 'crypto';
+import { safeFetchImage } from './safe-image-fetch';
 
 // Constants
 const IMAGE_MIME_TYPES_NONWEBP = new Set([
@@ -25,21 +28,12 @@ const DEFAULT_VOLATILITY_DURATION = 3600000; // 1 hour in milliseconds
 const IMAGE_WIDTH_STEP = 75; // Round widths to nearest 75px for caching
 const MIN_IMAGE_WIDTH = 100;
 
-const PROXY_MAX_BYTES = 5 * 1024 * 1024; // 5 MB
+const PROXY_MAX_BYTES = 5 * 1024 * 1024; // 5 MB, stored size
+/** Download limit before conversion; non-GIF images shrink when converted to WebP. */
+const PROXY_MAX_DOWNLOAD_BYTES = 20 * 1024 * 1024;
 const PROXY_FETCH_TIMEOUT_MS = 10_000;
+const PROXY_MAX_REDIRECTS = 3;
 const PROXY_MAX_DIMENSION = 2048;
-
-const PRIVATE_IP_PATTERNS = [
-    /^localhost$/i,
-    /^127\./,
-    /^10\./,
-    /^192\.168\./,
-    /^172\.(1[6-9]|2[0-9]|3[01])\./,
-    /^169\.254\./,
-    /^\[?::1\]?$/,
-    /^\[?fe80:/i,
-    /^\[?fd[0-9a-f]{2}:/i,
-];
 
 @Injectable()
 export class FileService {
@@ -51,13 +45,13 @@ export class FileService {
     private readonly cacheLiveTime = 5 * 60 * 1000;
 
     constructor(
-        @InjectModel(FileModel.name) private fileModel: Model<FileDoc>,
+        @Inject(FILE_REPOSITORY) private files: IFileRepository,
         private cacheManager: CacheManagerService,
     ) { }
 
     async removeByName(name: string): Promise<void> {
         try {
-            await this.fileModel.findOneAndDelete({ name });
+            await this.files.deleteOneByName(name);
             this.invalidateFileCacheByName(name);
         } catch (error: any) {
             this.logger.error(`Failed to remove file: ${name}`, error);
@@ -71,9 +65,9 @@ export class FileService {
      * touch a file with the same name in another category.
      */
     async removeByCategoryAndName(category: string, name: string): Promise<boolean> {
-        const result = await this.fileModel.deleteOne({ category, name });
+        const deleted = await this.files.deleteByCategoryAndName(category, name);
         this.invalidateFileCache(category, name);
-        return result.deletedCount > 0;
+        return deleted;
     }
 
     async updateVolatilities(volatilities: FileVolatileTag[]): Promise<void> {
@@ -94,7 +88,7 @@ export class FileService {
                     volatility.volatile,
                     volatility.durationMiliseconds,
                 );
-                await existFile.save();
+                await this.files.save(existFile);
             } catch (error: any) {
                 this.logger.error(
                     `Failed to update volatility for ${volatility.name}`,
@@ -129,7 +123,8 @@ export class FileService {
                         .push(async () => {
                             try {
                                 file.lastFetch = new Date();
-                                await file.save();
+                                // Also persists scaled images created by determineBin.
+                                await this.files.save(file);
                             } catch (error: any) {
                                 this.logger.error(
                                     `Failed to update lastFetch for ${category}/${name}`,
@@ -258,7 +253,7 @@ export class FileService {
 
     private findByNamePure(category: string, name: string) {
         this.logger.debug(`Finding file: ${category}/${name}`);
-        return this.fileModel.findOne({ name, category });
+        return this.files.findByCategoryAndName(category, name);
     }
 
     async uploadFile(
@@ -271,7 +266,7 @@ export class FileService {
                 optimizedRequest.category,
                 optimizedRequest.name,
             );
-            const fileDoc = existingFile || new this.fileModel();
+            const fileDoc = existingFile || this.files.newModel();
 
             // Combine buffers more efficiently using Buffer.concat
             const fileBuffer =
@@ -296,13 +291,14 @@ export class FileService {
                 optimizedRequest.durationMiliseconds,
             );
 
-            await fileDoc.save();
+            await this.files.save(fileDoc);
             this.invalidateFileCache(optimizedRequest.category, optimizedRequest.name);
             const remaining = optimizedRequest.size - fileBuffer.length;
             return remaining;
         } catch (error: any) {
+            // Rethrown: returning 0 ("nothing remaining") reported a failed upload as complete.
             this.logger.error(`Failed to upload file: ${ft.name}`, error);
-            return 0;
+            throw error;
         }
     }
 
@@ -379,31 +375,13 @@ export class FileService {
             return { category, name };
         }
 
-        const controller = new AbortController();
-        const timeout = setTimeout(() => controller.abort(), PROXY_FETCH_TIMEOUT_MS);
-
-        let response: Response;
-        try {
-            response = await fetch(url, { signal: controller.signal });
-        } catch {
-            throw new BadRequestException('proxy-fetch-failed');
-        } finally {
-            clearTimeout(timeout);
-        }
-
-        if (!response.ok) {
-            throw new BadRequestException('proxy-fetch-failed');
-        }
-
-        const contentType = response.headers.get('content-type') ?? '';
-        const mimeType = contentType.split(';')[0].trim().toLowerCase();
-
-        if (!mimeType.startsWith('image/')) {
-            throw new BadRequestException('not-an-image');
-        }
-
-        const arrayBuffer = await response.arrayBuffer();
-        const rawBuffer = Buffer.from(arrayBuffer);
+        // Refuses internal addresses on every hop and streams with a size limit.
+        const { buffer: rawBuffer, mimeType } = await safeFetchImage(url, {
+            timeoutMs: PROXY_FETCH_TIMEOUT_MS,
+            maxRedirects: PROXY_MAX_REDIRECTS,
+            maxBytes: (mime) =>
+                mime === 'image/gif' ? PROXY_MAX_BYTES : PROXY_MAX_DOWNLOAD_BYTES,
+        });
 
         let finalBuffer: Buffer;
         let finalMime: string;
@@ -457,12 +435,8 @@ export class FileService {
             return false;
         }
 
-        if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-            return false;
-        }
-
-        const host = parsed.hostname;
-        return !PRIVATE_IP_PATTERNS.some((pattern) => pattern.test(host));
+        // Address checks happen in safeFetchImage, after DNS resolution.
+        return parsed.protocol === 'http:' || parsed.protocol === 'https:';
     }
 
     // ──────────────────────────────────────────────────────────────────────────
@@ -471,13 +445,8 @@ export class FileService {
     async handleCron(): Promise<void> {
         try {
             this.logger.log('Cleaning up expired volatile files...');
-            const result = await this.fileModel.deleteMany({
-                volatile: true,
-                expireAt: { $lte: new Date() },
-            });
-            this.logger.log(
-                `Deleted ${result.deletedCount} expired volatile files`,
-            );
+            const deletedCount = await this.files.deleteExpiredVolatile(new Date());
+            this.logger.log(`Deleted ${deletedCount} expired volatile files`);
         } catch (error: any) {
             this.logger.error('Error cleaning up expired files:', error);
         }

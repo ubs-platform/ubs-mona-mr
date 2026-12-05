@@ -1,39 +1,37 @@
-import { Inject, Injectable, NotFoundException } from '@nestjs/common';
-import { EntityProperty } from '@ubs-platform/files-entity-mongo';
-import { Model } from 'mongoose';
+import { Inject, Injectable } from '@nestjs/common';
+import {
+  ENTITY_PROPERTY_REPOSITORY,
+  type IEntityPropertyModel,
+  type IEntityPropertyRepository,
+} from '@ubs-platform/files-repository';
 import {
   EntityPropertyDto,
   EntityPropertySearchDto,
 } from '../dto/entity-property-dto';
-import { InjectModel } from '@nestjs/mongoose';
 
 @Injectable()
 export class EntityPropertyService {
   constructor(
-    @InjectModel(EntityProperty.name)
-    private entityPropertyModel: Model<EntityProperty>
+    @Inject(ENTITY_PROPERTY_REPOSITORY)
+    private properties: IEntityPropertyRepository
   ) {}
 
   async update(ep: EntityPropertyDto) {
-    let model = await this.entityPropertyModel.findOne({
-      category: ep.category,
-    });
+    let model = await this.properties.findByCategory(ep.category);
     if (!model) {
-      model = new this.entityPropertyModel();
+      model = this.properties.newModel();
       model.category = ep.category;
     }
     model.serviceTcpHost = ep.serviceTcpHost;
     model.serviceTcpPort = ep.serviceTcpPort;
-    const finalVal = await model.save();
+    const finalVal = await this.properties.save(model);
     return this.mapToDto(finalVal);
   }
 
   async findOne(
     ep: EntityPropertySearchDto
   ): Promise<EntityPropertyDto | null> {
-    let model = await this.entityPropertyModel.findOne({
-      category: ep.category,
-    });
+    const model = await this.properties.findByCategory(ep.category);
     if (model) {
       return this.mapToDto(model);
     }
@@ -43,10 +41,7 @@ export class EntityPropertyService {
     // model.volatileAtInitialized = ep.volatileAtInitialized;
   }
 
-  private mapToDto(
-    model: import('mongoose').Document<unknown, {}, EntityProperty> &
-      EntityProperty & { _id: import('mongoose').Types.ObjectId }
-  ) {
+  private mapToDto(model: IEntityPropertyModel) {
     return {
       category: model.category,
       serviceTcpPort: model.serviceTcpPort,

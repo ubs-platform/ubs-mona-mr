@@ -17,7 +17,6 @@ import {
 } from '@nestjs/common';
 import { FileInformation } from '../dto/file-information';
 import { FileService } from '../service/file.service';
-import { ObjectId } from 'mongoose';
 import { Response } from 'express';
 
 import {
@@ -255,8 +254,6 @@ export class ImageFileController {
         params: { type: string; objectId?: string },
         user: UserAuthBackendDTO,
     ) {
-        console.info('Category Response Befor');
-
         // const topic = this.generateTopicForUpload(params);
         const categoryResponse: UploadFileCategoryResponse =
             await this.sendCheckForUpload(params.type, {
@@ -265,14 +262,11 @@ export class ImageFileController {
                 roles: user.roles,
             });
 
-        console.info('Category Response', categoryResponse);
-
         //  = await lastValueFrom(
         //   client.send(topic)
         // );
         const maxLimitBytes = categoryResponse.maxLimitBytes ?? 1000000;
         if (categoryResponse.category && categoryResponse.name) {
-            console.info(file);
             if (
                 categoryResponse.allowedMimeTypes?.length &&
                 !categoryResponse.allowedMimeTypes.includes(file?.mimetype)
@@ -313,7 +307,6 @@ export class ImageFileController {
         type: string,
         v: UploadFileCategoryRequest,
     ) {
-        console.info(type, v);
         const topic = `file-upload-${type}`;
         const cl = this.e5;
         return await lastValueFrom(cl.send(topic, v));
@@ -338,9 +331,7 @@ export class ImageFileController {
     }
 
     checkMimeTypeAndExtension(file) {
-        console.info(file);
         const mimetype = file.mimetype;
-        console.info(file);
         if (this.potentialMalicousMimeTypes.includes(mimetype)) {
             throw new BadRequestException('potential-malicous-file');
         }

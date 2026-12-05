@@ -70,6 +70,12 @@
             "@ubs-platform/files-entity-mongo/*": [
                 "libs/files-entity-mongo/src/*"
             ],
+            "@ubs-platform/files-repository": [
+                "libs/files-repository/src"
+            ],
+            "@ubs-platform/files-repository/*": [
+                "libs/files-repository/src/*"
+            ],
             "@ubs-platform/files-webservice": ["libs/files-webservice/src"],
             "@ubs-platform/files-webservice/*": ["libs/files-webservice/src/*"],
             "@ubs-platform/greenhat-common": ["libs/greenhat-common/src"],

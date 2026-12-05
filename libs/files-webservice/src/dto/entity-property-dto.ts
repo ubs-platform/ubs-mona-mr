@@ -1,7 +1,7 @@
 export class EntityPropertyDto {
-  category: String;
-  serviceTcpHost: String;
-  serviceTcpPort: String;
+  category: string;
+  serviceTcpHost: string;
+  serviceTcpPort: string;
   // entityGroup: String;
   // entityName: String;
   // maxFileSizeBytes: Number;
@@ -10,5 +10,5 @@ export class EntityPropertyDto {
 }
 
 export interface EntityPropertySearchDto {
-  category: String;
+  category: string;
 }

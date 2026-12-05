@@ -150,6 +150,7 @@
       "^@ubs-platform/entity-base(|/.*)$": "<rootDir>/libs/entity-base/src/$1",
       "^@ubs-platform/feedback-common(|/.*)$": "<rootDir>/libs/feedback-common/src/$1",
       "^@ubs-platform/feedback-repository(|/.*)$": "<rootDir>/libs/feedback-repository/src/$1",
+      "^@ubs-platform/files-repository(|/.*)$": "<rootDir>/libs/files-repository/src/$1",
       "^@ubs-platform/file-helper(|/.*)$": "<rootDir>/libs/file-helper/src/$1",
       "^@ubs-platform/greenhat-common(|/.*)$": "<rootDir>/libs/greenhat-common/src/$1",
       "^@ubs-platform/greenhat-repository(|/.*)$": "<rootDir>/libs/greenhat-repository/src/$1",

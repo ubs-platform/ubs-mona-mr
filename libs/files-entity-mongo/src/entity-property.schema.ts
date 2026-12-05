@@ -1,16 +1,18 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { FileModel } from './file.schema';
+import type { IEntityPropertyModel } from '@ubs-platform/files-repository';
 
 @Schema()
-export class EntityProperty {
-  @Prop(String)
-  category: String;
+export class EntityProperty implements IEntityPropertyModel {
+  _id?: any;
 
   @Prop(String)
-  serviceTcpHost: String;
+  category: string;
 
   @Prop(String)
-  serviceTcpPort: String;
+  serviceTcpHost: string;
+
+  @Prop(String)
+  serviceTcpPort: string;
 }
 
 export type EntityPropertyDoc = EntityProperty & Document;

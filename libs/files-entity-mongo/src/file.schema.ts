@@ -1,12 +1,12 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { ObjectId } from 'mongoose';
-export class ImageDataScaled {
+import type { IFileModel, IScaledImage } from '@ubs-platform/files-repository';
+export class ImageDataScaled implements IScaledImage {
     width: number;
     file?: Buffer | { buffer: any } | null;
     useSame: boolean = false;
 }
 @Schema()
-export class FileModel {
+export class FileModel implements IFileModel {
     _id?: any;
     @Prop(Buffer)
     file: Buffer;
@@ -23,28 +23,29 @@ export class FileModel {
     @Prop(Number)
     length: number;
 
+    // Defaults are functions: `new Date()` here was evaluated once at startup.
     @Prop({
         type: Date,
-        default: new Date(),
+        default: () => new Date(),
     })
     date: Date;
 
     @Prop({
         type: Date,
-        default: new Date(),
+        default: () => new Date(),
     })
     lastFetch: Date;
 
     @Prop(String)
-    userId: String;
+    userId: string;
 
     @Prop({ type: Boolean, default: false })
-    volatile: Boolean;
+    volatile: boolean;
 
     @Prop({ type: Boolean, default: false })
-    needAuthorizationAtView: Boolean;
+    needAuthorizationAtView: boolean;
 
-    @Prop({ type: Date, default: new Date(Date.now() + 3600000) })
+    @Prop({ type: Date, default: () => new Date(Date.now() + 3600000) })
     expireAt: Date;
 
     @Prop({ type: [ImageDataScaled], default: [] })
