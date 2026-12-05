@@ -1,37 +1,38 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+import type { IUserMessageModel } from '@ubs-platform/feedback-repository';
 import { FileMeta } from './filemeta';
 
 @Schema()
-export class UserMessage {
-    _id: String;
+export class UserMessage implements IUserMessageModel {
+    _id: string;
 
     @Prop()
-    firstName?: String;
+    firstName?: string;
     @Prop()
-    lastName?: String;
+    lastName?: string;
     @Prop()
-    email?: String;
+    email?: string;
     @Prop()
-    phoneNumber?: String;
+    phoneNumber?: string;
     @Prop()
-    summary?: String;
+    summary?: string;
     @Prop()
-    message?: String;
+    message?: string;
     @Prop({ type: [FileMeta] })
     fileUrls?: FileMeta[];
     @Prop()
-    type?: String;
+    type?: string;
     @Prop()
     creationDate?: Date;
     @Prop()
     status?: 'WAITING' | 'RESOLVED';
     @Prop()
-    reply?: String;
+    reply?: string;
     @Prop()
-    relatedUrl?: String;
+    relatedUrl?: string;
     @Prop()
-    localeCode?: String;
+    localeCode?: string;
     @Prop()
-    ipAddress?: String;
+    ipAddress?: string;
 }
 export const UserMessageSchema = SchemaFactory.createForClass(UserMessage);

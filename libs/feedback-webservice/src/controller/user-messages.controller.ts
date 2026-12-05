@@ -1,5 +1,5 @@
 import { Body, Controller, Inject, Param, Post } from '@nestjs/common';
-import { UserMessage } from '@ubs-platform/feedback-entity-mongo';
+import type { IUserMessageModel } from '@ubs-platform/feedback-repository';
 import { UserMessageService } from '../service/user-message.service';
 import { ClientKafka, MessagePattern } from '@nestjs/microservices';
 import {
@@ -21,7 +21,7 @@ import { MICROSERVICE_CLIENT } from 'libs/microservice-setup-util/src/consts';
     },
 })
 export class UserMessageController extends BaseCrudController<
-    UserMessage,
+    IUserMessageModel,
     string,
     IUserMessageDto,
     IUserMessageDto,

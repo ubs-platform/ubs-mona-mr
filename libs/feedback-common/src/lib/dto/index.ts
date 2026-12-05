@@ -8,3 +8,4 @@
 // export * from './global-variable-search.dto';
 export * from './user-message.dto';
 export * from './user-message.search';
+export * from './filemeta.dto';

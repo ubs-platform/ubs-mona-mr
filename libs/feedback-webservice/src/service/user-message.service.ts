@@ -1,39 +1,41 @@
-import { Injectable } from '@nestjs/common';
-import { UserMessage } from '@ubs-platform/feedback-entity-mongo';
-
-import { FilterQuery, Model } from 'mongoose';
-import { InjectModel } from '@nestjs/mongoose';
+import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { EmailService } from './email.service';
-import { BaseCrudService, MongoRepositoryWrap } from '@ubs-platform/crud-base';
+import { BaseCrudService } from '@ubs-platform/crud-base';
 import {
     IUserMessageDto,
     IUserMessageSearch,
 } from '@ubs-platform/feedback-common';
+import { USER_MESSAGE_REPOSITORY } from '@ubs-platform/feedback-repository';
+import type {
+    IUserMessageModel,
+    IUserMessageRepository,
+} from '@ubs-platform/feedback-repository';
 
 @Injectable()
 export class UserMessageService extends BaseCrudService<
-    UserMessage,
+    IUserMessageModel,
     string,
     IUserMessageDto,
     IUserMessageDto,
     IUserMessageSearch
 > {
     constructor(
-        @InjectModel(UserMessage.name) private _m: Model<UserMessage>,
+        @Inject(USER_MESSAGE_REPOSITORY)
+        private repository: IUserMessageRepository,
         private emailService: EmailService,
     ) {
-        super(new MongoRepositoryWrap<UserMessage>(_m));
+        super(repository);
     }
 
-    generateNewModel(): UserMessage {
-        return new this._m();
+    generateNewModel(): IUserMessageModel {
+        return this.repository.newModel();
     }
 
     getIdFieldNameFromInput(i: IUserMessageDto): string {
         return i._id!;
     }
-    getIdFieldNameFromModel(i: UserMessage): string {
-        return i._id as string;
+    getIdFieldNameFromModel(i: IUserMessageModel): string {
+        return i._id!;
     }
 
     async afterCreate(i: IUserMessageDto): Promise<void> {
@@ -41,17 +43,17 @@ export class UserMessageService extends BaseCrudService<
     }
 
     async resolve(id: string, reply: string): Promise<IUserMessageDto> {
-        const exist = (await this._m.findById(id))!;
-        exist.reply = reply;
-        exist.status = 'RESOLVED';
-        await exist.save();
+        const exist = await this.repository.resolve(id, reply);
+        if (!exist) {
+            throw new NotFoundException();
+        }
 
         const out = await this.toOutput(exist);
         await this.emailService.sentUserMessageResolvedMail(out);
         return out;
     }
 
-    toOutput(m: UserMessage): IUserMessageDto | Promise<IUserMessageDto> {
+    toOutput(m: IUserMessageModel): IUserMessageDto | Promise<IUserMessageDto> {
         return {
             message: m.message,
             email: m.email,
@@ -76,9 +78,9 @@ export class UserMessageService extends BaseCrudService<
         } as IUserMessageDto;
     }
     moveIntoModel(
-        model: UserMessage,
+        model: IUserMessageModel,
         i: IUserMessageDto,
-    ): UserMessage | Promise<UserMessage> {
+    ): IUserMessageModel | Promise<IUserMessageModel> {
         model.email = i.email;
         model.firstName = i.firstName;
         model.lastName = i.lastName;
@@ -105,47 +107,7 @@ export class UserMessageService extends BaseCrudService<
         }
         return model;
     }
-    async searchParams(
-        s: IUserMessageSearch,
-    ): Promise<FilterQuery<UserMessage>> {
-        const c = {} as FilterQuery<UserMessage>;
-        if (s._id) {
-            c._id = s._id;
-        }
-        if (s.firstName) {
-            c.firstName = this.regexSearch(s.firstName);
-        }
-        if (s.lastName) {
-            c.lastName = this.regexSearch(s.lastName);
-        }
-        if (s.message) {
-            c.message = this.regexSearch(s.message);
-        }
-        if (s.phoneNumber) {
-            c.phoneNumber = this.regexSearch(s.phoneNumber);
-        }
-        if (s.summary) {
-            c.summary = this.regexSearch(s.summary);
-        }
-        if (s.type) {
-            c.type = s.type;
-        }
-        if (s.status) {
-            c.status = s.status;
-        }
-        if (s.creationDateGte) {
-            c.creationDate = { $gte: new Date(s.creationDateGte) };
-        }
-        if (s.creationDateLte) {
-            c.creationDate = {
-                ...(c.creationDate || {}),
-                $lte: new Date(s.creationDateLte),
-            };
-        }
-        return c;
-    }
-
-    private regexSearch(str: string): any {
-        return { $regex: '.*' + str + '.*' };
+    async searchParams(s?: Partial<IUserMessageSearch>): Promise<any> {
+        return this.repository.searchQuery(s);
     }
 }

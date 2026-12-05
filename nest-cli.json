@@ -136,6 +136,15 @@
         "tsConfigPath": "libs/feedback-entity-mongo/tsconfig.lib.json"
       }
     },
+    "feedback-repository": {
+      "type": "library",
+      "root": "libs/feedback-repository",
+      "entryFile": "index",
+      "sourceRoot": "libs/feedback-repository/src",
+      "compilerOptions": {
+        "tsConfigPath": "libs/feedback-repository/tsconfig.lib.json"
+      }
+    },
     "feedback-webservice": {
       "type": "library",
       "root": "libs/feedback-webservice",

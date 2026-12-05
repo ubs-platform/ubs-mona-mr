@@ -52,6 +52,12 @@
             "@ubs-platform/feedback-entity-mongo/*": [
                 "libs/feedback-entity-mongo/src/*"
             ],
+            "@ubs-platform/feedback-repository": [
+                "libs/feedback-repository/src"
+            ],
+            "@ubs-platform/feedback-repository/*": [
+                "libs/feedback-repository/src/*"
+            ],
             "@ubs-platform/feedback-webservice": [
                 "libs/feedback-webservice/src"
             ],
