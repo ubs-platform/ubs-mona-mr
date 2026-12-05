@@ -1,8 +1,11 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+import type { IApplicationSocialRestrictionModel } from '@ubs-platform/social-repository';
 import { CommentTotalCacheMapItem } from './comment-total-cache-map';
 @Schema()
-export class ApplicationSocialRestriction {
-  _id: String;
+export class ApplicationSocialRestriction
+  implements IApplicationSocialRestrictionModel
+{
+  _id: string;
 
   @Prop(String)
   userId: string;

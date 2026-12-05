@@ -1,10 +1,11 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+import type { ISocialCommentMetaModel } from '@ubs-platform/social-repository';
 import { CommentTotalCacheMapItem } from './comment-total-cache-map';
 import { Document } from 'mongoose';
 
 @Schema()
-export class SocialCommentMeta {
-    _id: String;
+export class SocialCommentMeta implements ISocialCommentMetaModel {
+    _id: string;
 
     @Prop(String)
     entityGroup: string;

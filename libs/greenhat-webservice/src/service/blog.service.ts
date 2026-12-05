@@ -1,11 +1,10 @@
 import {
   BadRequestException,
   ConflictException,
+  Inject,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { InjectModel } from '@nestjs/mongoose';
-import { FilterQuery, isValidObjectId, Model } from 'mongoose';
 import {
   GreenhatBlogLocalizedContentDTO,
   GreenhatBlogPageDTO,
@@ -19,9 +18,14 @@ import {
   GreenhatBlogPublicSummaryDTO,
 } from '@ubs-platform/greenhat-common';
 import {
-  BlogLocalizedContent,
-  DocBlogPost,
-} from '@ubs-platform/greenhat-entity-mongo';
+  DOC_BLOG_POST_REPOSITORY,
+  UniqueConstraintError,
+} from '@ubs-platform/greenhat-repository';
+import type {
+  IBlogLocalizedContent,
+  IDocBlogPostModel,
+  IDocBlogPostRepository,
+} from '@ubs-platform/greenhat-repository';
 import { UserAuthBackendDTO } from '@ubs-platform/users-common';
 
 const LOCALE_KEY_REGEX = /^[a-z]{2}-[a-z]{2}$/;
@@ -37,27 +41,24 @@ const FALLBACK_LOCALE = 'tr-tr';
 @Injectable()
 export class BlogService {
   constructor(
-    @InjectModel(DocBlogPost.name) private postModel: Model<DocBlogPost>,
+    @Inject(DOC_BLOG_POST_REPOSITORY)
+    private readonly posts: IDocBlogPostRepository,
   ) {}
 
   async listAdmin(
     search: GreenhatBlogPostSearchDTO,
   ): Promise<GreenhatBlogPageDTO<GreenhatBlogPostListItemDTO>> {
-    const filter: FilterQuery<DocBlogPost> = { deactivated: false };
-    if (search?.status === 'draft' || search?.status === 'published') {
-      filter.status = search.status;
-    }
+    const status =
+      search?.status === 'draft' || search?.status === 'published'
+        ? search.status
+        : undefined;
     const { page, size } = this.normalizePaging(search?.page, search?.size);
 
-    const [docs, total] = await Promise.all([
-      this.postModel
-        .find(filter)
-        .sort({ updatedAt: -1 })
-        .skip(page * size)
-        .limit(size)
-        .exec(),
-      this.postModel.countDocuments(filter).exec(),
-    ]);
+    const { items: docs, total } = await this.posts.listActive(
+      status,
+      page,
+      size,
+    );
 
     return {
       items: docs.map((d) => this.toListItemDto(d)),
@@ -75,7 +76,7 @@ export class BlogService {
     input: GreenhatBlogPostSaveDTO,
     user: UserAuthBackendDTO,
   ): Promise<GreenhatBlogPostDTO> {
-    const doc = new this.postModel();
+    const doc = this.posts.newModel();
     doc.createdBy = user.id;
     doc.updatedBy = user.id;
     doc.status = 'draft';
@@ -123,14 +124,14 @@ export class BlogService {
       doc.status = 'draft';
     }
     doc.updatedBy = user.id;
-    return this.toDto(await doc.save());
+    return this.toDto(await this.posts.save(doc));
   }
 
   async remove(id: string, user: UserAuthBackendDTO): Promise<void> {
     const doc = await this.findActiveById(id);
     doc.deactivated = true;
     doc.updatedBy = user.id;
-    await doc.save();
+    await this.posts.save(doc);
   }
 
   async listPublic(
@@ -139,21 +140,9 @@ export class BlogService {
     if (search?.locale) {
       this.validateLocale(search.locale);
     }
-    const filter: FilterQuery<DocBlogPost> = {
-      status: 'published',
-      deactivated: false,
-    };
     const { page, size } = this.normalizePaging(search?.page, search?.size);
 
-    const [docs, total] = await Promise.all([
-      this.postModel
-        .find(filter)
-        .sort({ publishedAt: -1 })
-        .skip(page * size)
-        .limit(size)
-        .exec(),
-      this.postModel.countDocuments(filter).exec(),
-    ]);
+    const { items: docs, total } = await this.posts.listPublished(page, size);
 
     return {
       items: docs.map((d) => this.toPublicSummary(d, search?.locale)),
@@ -170,9 +159,7 @@ export class BlogService {
     if (locale) {
       this.validateLocale(locale);
     }
-    const doc = await this.postModel
-      .findOne({ slug, status: 'published', deactivated: false })
-      .exec();
+    const doc = await this.posts.findPublishedBySlug(slug);
     if (!doc) {
       throw new NotFoundException('Blog post not found');
     }
@@ -191,7 +178,7 @@ export class BlogService {
   }
 
   private applySave(
-    doc: DocBlogPost,
+    doc: IDocBlogPostModel,
     input: GreenhatBlogPostSaveDTO,
     user: UserAuthBackendDTO,
   ) {
@@ -210,7 +197,7 @@ export class BlogService {
     }
 
     const previous = this.mapToRecord(doc.contentsByLocale);
-    const contents = new Map<string, BlogLocalizedContent>();
+    const contents = new Map<string, IBlogLocalizedContent>();
     for (const [locale, value] of Object.entries(
       input?.contentsByLocale || {},
     )) {
@@ -278,21 +265,19 @@ export class BlogService {
   }
 
   private async ensureSlugAvailable(slug: string, excludeId?: string) {
-    const filter: FilterQuery<DocBlogPost> = { slug, deactivated: false };
-    if (excludeId) {
-      filter._id = { $ne: excludeId };
-    }
-    const existing = await this.postModel.findOne(filter).exec();
+    const existing = await this.posts.findActiveBySlug(slug, excludeId);
     if (existing) {
       throw new ConflictException('Blog slug must be unique');
     }
   }
 
-  private async saveHandlingConflict(doc: any): Promise<DocBlogPost> {
+  private async saveHandlingConflict(
+    doc: IDocBlogPostModel,
+  ): Promise<IDocBlogPostModel> {
     try {
-      return await doc.save();
+      return await this.posts.save(doc);
     } catch (e: any) {
-      if (e?.code === 11000) {
+      if (e instanceof UniqueConstraintError) {
         throw new ConflictException('Blog slug must be unique');
       }
       throw e;
@@ -300,12 +285,7 @@ export class BlogService {
   }
 
   private async findActiveById(id: string) {
-    if (!isValidObjectId(id)) {
-      throw new NotFoundException('Blog post not found');
-    }
-    const doc = await this.postModel
-      .findOne({ _id: id, deactivated: false })
-      .exec();
+    const doc = await this.posts.findActiveById(id);
     if (!doc) {
       throw new NotFoundException('Blog post not found');
     }
@@ -330,7 +310,7 @@ export class BlogService {
     }
   }
 
-  private resolveLocale(doc: DocBlogPost, requested?: string): string {
+  private resolveLocale(doc: IDocBlogPostModel, requested?: string): string {
     const contents = this.mapToRecord(doc.contentsByLocale);
     const hasContent = (l?: string) => !!l && !!contents[l]?.markdown;
     if (hasContent(requested)) {
@@ -342,13 +322,13 @@ export class BlogService {
     return Object.keys(contents).find(hasContent) || doc.defaultLocale;
   }
 
-  private availableLocales(doc: DocBlogPost): string[] {
+  private availableLocales(doc: IDocBlogPostModel): string[] {
     const contents = this.mapToRecord(doc.contentsByLocale);
     return Object.keys(contents).filter((l) => !!contents[l]?.markdown);
   }
 
   private toPublicSummary(
-    doc: DocBlogPost,
+    doc: IDocBlogPostModel,
     requested?: string,
   ): GreenhatBlogPublicSummaryDTO {
     const locale = this.resolveLocale(doc, requested);
@@ -379,7 +359,7 @@ export class BlogService {
       : plain;
   }
 
-  private toListItemDto(doc: DocBlogPost): GreenhatBlogPostListItemDTO {
+  private toListItemDto(doc: IDocBlogPostModel): GreenhatBlogPostListItemDTO {
     const titles = this.mapToRecord(doc.titlesByLocale);
     const contents = this.mapToRecord(doc.contentsByLocale);
     return {
@@ -390,11 +370,11 @@ export class BlogService {
       defaultLocale: doc.defaultLocale,
       titlesByLocale: titles,
       locales: [...new Set([...Object.keys(titles), ...Object.keys(contents)])],
-      updatedAt: this.iso((doc as any).updatedAt),
+      updatedAt: this.iso(doc.updatedAt),
     };
   }
 
-  private toDto(doc: DocBlogPost): GreenhatBlogPostDTO {
+  private toDto(doc: IDocBlogPostModel): GreenhatBlogPostDTO {
     const contents: Record<string, GreenhatBlogLocalizedContentDTO> = {};
     for (const [locale, value] of Object.entries(
       this.mapToRecord(doc.contentsByLocale),
@@ -416,8 +396,8 @@ export class BlogService {
       deactivated: doc.deactivated,
       createdBy: doc.createdBy,
       updatedBy: doc.updatedBy,
-      createdAt: this.iso((doc as any).createdAt),
-      updatedAt: this.iso((doc as any).updatedAt),
+      createdAt: this.iso(doc.createdAt),
+      updatedAt: this.iso(doc.updatedAt),
     };
   }
 

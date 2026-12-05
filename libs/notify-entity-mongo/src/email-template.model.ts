@@ -1,14 +1,15 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+import type { IEmailTemplateModel } from '@ubs-platform/notify-repository';
 
 @Schema()
-export class EmailTemplate {
-  _id: String;
+export class EmailTemplate implements IEmailTemplateModel {
+  _id: string;
 
   @Prop()
-  htmlContent: String;
+  htmlContent: string;
 
   @Prop({ unique: true })
-  name: String;
+  name: string;
 }
 
 export const EmailTemplateSchema = SchemaFactory.createForClass(EmailTemplate);

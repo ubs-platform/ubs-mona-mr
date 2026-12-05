@@ -1,8 +1,9 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+import type { ICommentFilterPatternModel } from '@ubs-platform/social-repository';
 
 @Schema()
-export class CommentFilterPattern {
-    _id: String;
+export class CommentFilterPattern implements ICommentFilterPatternModel {
+    _id: string;
 
     @Prop({ type: String, required: true })
     pattern: string;

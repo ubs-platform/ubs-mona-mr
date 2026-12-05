@@ -1,8 +1,9 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+import type { ISocialCommentModel } from '@ubs-platform/social-repository';
 
 @Schema()
-export class SocialComment {
-    _id: String;
+export class SocialComment implements ISocialCommentModel {
+    _id: string;
 
     @Prop(String)
     entityGroup: string;

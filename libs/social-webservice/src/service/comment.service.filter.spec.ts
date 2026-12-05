@@ -4,24 +4,18 @@ jest.mock('@nestjs/common', () => {
     class HttpEx extends Error {}
     return {
         Injectable: () => () => undefined,
+        Inject: () => () => undefined,
         BadRequestException: class BadRequestException extends HttpEx {},
         UnauthorizedException: class UnauthorizedException extends HttpEx {},
         NotFoundException: class NotFoundException extends HttpEx {},
     };
 });
-jest.mock(
-    '@ubs-platform/social-entity-mongo',
-    () => ({ SocialComment: class {} }),
-    { virtual: true },
-);
 jest.mock('@ubs-platform/social-common', () => ({}), { virtual: true });
 jest.mock('@ubs-platform/users-common', () => ({ Capability: {} }), {
     virtual: true,
 });
 jest.mock('@ubs-platform/crud-base-common', () => ({}), { virtual: true });
 jest.mock('@ubs-platform/crud-base-common/utils', () => ({}), { virtual: true });
-jest.mock('@nestjs/mongoose', () => ({ InjectModel: () => () => undefined }));
-jest.mock('@ubs-platform/crud-base', () => ({ MongooseSearchUtil: {} }));
 jest.mock('@ubs-platform/users-microservice-helper', () => ({
     EntityOwnershipService: class {},
 }));
@@ -55,6 +49,12 @@ function setup(decision: any, parent?: any) {
         return doc;
     });
     modelCtor.findById = jest.fn().mockResolvedValue(parent ?? null);
+    const repository: any = {
+        newModel: () => new modelCtor(),
+        newId: () => 'dropped-id',
+        findById: modelCtor.findById,
+        save: (doc: any) => doc.save(),
+    };
 
     const meta = { commentingDisabledUserIds: [] };
     const metaService: any = {
@@ -75,7 +75,7 @@ function setup(decision: any, parent?: any) {
     const filter: any = { evaluate: jest.fn().mockResolvedValue(decision) };
     const restriction: any = { restrictUser: jest.fn() };
     const svc = new CommentService(
-        modelCtor,
+        repository,
         {} as any,
         mapper,
         metaService,

@@ -1,7 +1,9 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
-import { InjectModel } from '@nestjs/mongoose';
-import { GlobalVariable } from '@ubs-platform/notify-entity-mongo';
-import { Model } from 'mongoose';
+import { Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { GLOBAL_VARIABLE_REPOSITORY } from '@ubs-platform/notify-repository';
+import type {
+    IGlobalVariableModel,
+    IGlobalVariableRepository,
+} from '@ubs-platform/notify-repository';
 
 // import { GlobalVariableRenameDTO } from '../dto/global-variable-rename';
 import {
@@ -13,34 +15,31 @@ import {
 @Injectable()
 export class GlobalVariableService {
     constructor(
-        @InjectModel(GlobalVariable.name)
-        public globalVariableModel: Model<GlobalVariable>,
+        @Inject(GLOBAL_VARIABLE_REPOSITORY)
+        private readonly repository: IGlobalVariableRepository,
     ) {}
 
     async rename(body: GlobalVariableRenameDTO) {
-        let variable = await this.globalVariableModel.findById(body._id);
+        const variable = await this.repository.rename(body._id, body.name);
         if (variable) {
-            variable.name = body.name;
-            variable = await variable.save();
             return this.toDto(variable);
         }
         throw new NotFoundException('not-found.global-variable');
     }
 
     async dublicate(id: any) {
-        let variable = await this.globalVariableModel.findById(id);
+        const variable = await this.repository.findById(id);
         if (variable) {
-            let newVar = new this.globalVariableModel();
-            newVar.name = variable.name + ' ' + new Date().toISOString();
-            newVar.values = { ...variable.values };
-            newVar.markModified('values');
-            newVar = await newVar.save();
+            const newVar = await this.repository.create(
+                variable.name + ' ' + new Date().toISOString(),
+                { ...variable.values },
+            );
             return this.toDto(newVar);
         }
         throw new NotFoundException('not-found.global-variable');
     }
 
-    toDto(a?: GlobalVariable): GlobalVariableDTO | null {
+    toDto(a?: IGlobalVariableModel): GlobalVariableDTO | null {
         if (a == null) {
             return null;
         }
@@ -51,45 +50,30 @@ export class GlobalVariableService {
         };
     }
 
-    toDtoList(list: GlobalVariable[]): GlobalVariableDTO[] {
+    toDtoList(list: IGlobalVariableModel[]): GlobalVariableDTO[] {
         return list.map((a) => {
             return this.toDto(a)!;
         });
     }
 
     async fetchAll() {
-        return await this.toDtoList(
-            await this.globalVariableModel.find().exec(),
-        );
+        return this.toDtoList(await this.repository.findAll());
     }
 
     async deleteTranslation() {}
 
     async editOne(variable: GlobalVariableWriteDTO) {
-        const existing = await this.searchOrCreateNew(variable.name);
-        console.info(variable.name, variable.language, existing.values);
-        existing.values[variable.language || '_'] = variable.value || undefined;
-        existing.markModified('values');
-        const saved = await existing.save();
+        console.info(variable.name, variable.language);
+        const saved = await this.repository.setValue(
+            variable.name,
+            variable.language || '_',
+            variable.value || undefined,
+        );
         return this.toDto(saved);
     }
 
     async findByName(name: string) {
-        return await this.globalVariableModel.findOne({
-            name,
-        });
-    }
-
-    private async searchOrCreateNew(name: string) {
-        return (
-            (await this.globalVariableModel.findOne({
-                name,
-            })) ||
-            new this.globalVariableModel({
-                name,
-                values: {},
-            })
-        );
+        return await this.repository.findByName(name);
     }
 
     public async globalVariableApply({ text, language }: VariableExpansion) {

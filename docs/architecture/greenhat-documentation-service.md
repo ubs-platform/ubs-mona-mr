@@ -2,9 +2,10 @@
 
 ## Modules and Integration
 
-- `libs/greenhat-entity-mongo` owns the Mongo entities and module.
+- `libs/greenhat-repository` owns the database-independent model interfaces, repository interfaces and their injection tokens, and `UniqueConstraintError`.
+- `libs/greenhat-entity-mongo` owns the Mongo entities, the Mongo repository implementations (all Mongo queries live here), and the module that binds them to the tokens.
 - `libs/greenhat-common` owns DTOs.
-- `libs/greenhat-webservice` owns controllers and services.
+- `libs/greenhat-webservice` owns controllers and services. Services inject repositories by token and must not import `mongoose` or the entity library; import repository interfaces with `import type`.
 - The webservice module is registered by `apps/dev-monolith/src/dev-monolith.module.ts`.
 
 ## Domain Rules

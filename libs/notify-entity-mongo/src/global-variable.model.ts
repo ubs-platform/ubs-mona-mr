@@ -1,11 +1,12 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+import type { IGlobalVariableModel } from '@ubs-platform/notify-repository';
 
 @Schema()
-export class GlobalVariable {
-  _id: String;
+export class GlobalVariable implements IGlobalVariableModel {
+  _id: string;
 
   @Prop()
-  name: String;
+  name: string;
 
   //   @Prop()
   //   language: String;

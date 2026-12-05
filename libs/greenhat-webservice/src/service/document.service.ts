@@ -2,11 +2,10 @@ import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
+  Inject,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { InjectModel } from '@nestjs/mongoose';
-import { Model } from 'mongoose';
 import {
   GreenhatDocumentAddDTO,
   GreenhatDocumentContentPutDTO,
@@ -18,10 +17,15 @@ import {
   GreenhatLocalizedContentDTO,
 } from '@ubs-platform/greenhat-common';
 import {
-  DocArticle,
-  DocLocalizedContent,
-  DocProject,
-} from '@ubs-platform/greenhat-entity-mongo';
+  DOC_ARTICLE_REPOSITORY,
+  DOC_PROJECT_REPOSITORY,
+} from '@ubs-platform/greenhat-repository';
+import type {
+  IDocArticleModel,
+  IDocArticleRepository,
+  IDocLocalizedContent,
+  IDocProjectRepository,
+} from '@ubs-platform/greenhat-repository';
 import {
   EntityOwnershipService,
 } from '@ubs-platform/users-microservice-helper';
@@ -37,10 +41,10 @@ const LOCALE_KEY_REGEX = /^[a-z]{2}-[a-z]{2}$/;
 @Injectable()
 export class DocumentService {
   constructor(
-    @InjectModel(DocArticle.name)
-    private readonly articleModel: Model<DocArticle>,
-    @InjectModel(DocProject.name)
-    private readonly projectModel: Model<DocProject>,
+    @Inject(DOC_ARTICLE_REPOSITORY)
+    private readonly articles: IDocArticleRepository,
+    @Inject(DOC_PROJECT_REPOSITORY)
+    private readonly projects: IDocProjectRepository,
     private readonly eoService: EntityOwnershipService,
   ) {}
 
@@ -48,9 +52,7 @@ export class DocumentService {
     input: GreenhatDocumentAddDTO,
     user: UserAuthBackendDTO,
   ): Promise<GreenhatDocumentDTO> {
-    const project = await this.projectModel
-      .findOne({ _id: input.projectId, deactivated: false })
-      .exec();
+    const project = await this.projects.findActive(input.projectId);
 
     if (!project) {
       throw new NotFoundException('Project not found');
@@ -64,27 +66,18 @@ export class DocumentService {
     }
 
     const nameLower = name.toLocaleLowerCase('en-US');
-    const existingByName = await this.articleModel
-      .findOne({
-        projectId: project._id,
-        nameLower,
-        deactivated: false,
-      })
-      .exec();
+    const existingByName = await this.articles.findActiveByNameLower(
+      project._id,
+      nameLower,
+    );
 
     if (existingByName) {
       throw new ConflictException('Document name must be unique in project');
     }
 
-    let parent: DocArticle | null = null;
+    let parent: IDocArticleModel | null = null;
     if (input.parentId) {
-      parent = await this.articleModel
-        .findOne({
-          _id: input.parentId,
-          projectId: project._id,
-          deactivated: false,
-        })
-        .exec();
+      parent = await this.articles.findActive(input.parentId, project._id);
 
       if (!parent) {
         throw new NotFoundException('Parent document not found in this project');
@@ -94,7 +87,7 @@ export class DocumentService {
     const slug = (input.slug || this.generateTimeSlug()).trim();
     const path = parent ? `${parent.path}/${slug}` : slug;
 
-    const doc = new this.articleModel();
+    const doc = this.articles.newModel();
     doc.projectId = project._id;
     doc.parentId = parent ? parent._id : null;
     doc.ancestors = parent ? [...(parent.ancestors || []), parent._id] : [];
@@ -114,7 +107,7 @@ export class DocumentService {
     }
 
     try {
-      const saved = await doc.save();
+      const saved = await this.articles.save(doc);
       return this.toDocumentDto(saved);
     } catch (err) {
       throw new ConflictException('Document creation failed due to unique constraint');
@@ -125,9 +118,7 @@ export class DocumentService {
     input: GreenhatDocumentRenameDTO,
     user: UserAuthBackendDTO,
   ): Promise<GreenhatDocumentDTO> {
-    const doc = await this.articleModel
-      .findOne({ _id: input.documentId, deactivated: false })
-      .exec();
+    const doc = await this.articles.findActive(input.documentId);
 
     if (!doc) {
       throw new NotFoundException('Document not found');
@@ -141,14 +132,11 @@ export class DocumentService {
     }
 
     const nameLower = name.toLocaleLowerCase('en-US');
-    const duplicate = await this.articleModel
-      .findOne({
-        projectId: doc.projectId,
-        deactivated: false,
-        nameLower,
-        _id: { $ne: doc._id },
-      })
-      .exec();
+    const duplicate = await this.articles.findActiveByNameLower(
+      doc.projectId,
+      nameLower,
+      doc._id,
+    );
 
     if (duplicate) {
       throw new ConflictException('Document name must be unique in project');
@@ -158,7 +146,7 @@ export class DocumentService {
     doc.nameLower = nameLower;
     doc.updatedBy = user.id;
 
-    await doc.save();
+    await this.articles.save(doc);
     return this.toDocumentDto(doc);
   }
 
@@ -166,9 +154,7 @@ export class DocumentService {
     documentId: string,
     user: UserAuthBackendDTO,
   ): Promise<GreenhatDocumentRemoveResultDTO> {
-    const root = await this.articleModel
-      .findOne({ _id: documentId, deactivated: false })
-      .exec();
+    const root = await this.articles.findActive(documentId);
 
     if (!root) {
       throw new NotFoundException('Document not found');
@@ -176,24 +162,14 @@ export class DocumentService {
 
     await this.assertProjectEditCapability(root.projectId.toString(), user);
 
-    const res = await this.articleModel
-      .updateMany(
-        {
-          projectId: root.projectId,
-          deactivated: false,
-          $or: [{ _id: root._id }, { ancestors: root._id }],
-        },
-        {
-          $set: {
-            deactivated: true,
-            updatedBy: user.id,
-          },
-        },
-      )
-      .exec();
+    const removedCount = await this.articles.deactivateSubtree(
+      root.projectId,
+      root._id,
+      user.id,
+    );
 
     return {
-      removedCount: res.modifiedCount || 0,
+      removedCount,
       rootDocumentId: root._id.toString(),
     };
   }
@@ -202,9 +178,7 @@ export class DocumentService {
     documentId: string,
     user: UserAuthBackendDTO,
   ): Promise<GreenhatDocumentRemovePreviewDTO> {
-    const root = await this.articleModel
-      .findOne({ _id: documentId, deactivated: false })
-      .exec();
+    const root = await this.articles.findActive(documentId);
 
     if (!root) {
       throw new NotFoundException('Document not found');
@@ -213,20 +187,8 @@ export class DocumentService {
     await this.assertProjectEditCapability(root.projectId.toString(), user);
 
     const [descendantCount, directChildrenCount] = await Promise.all([
-      this.articleModel
-        .countDocuments({
-          projectId: root.projectId,
-          deactivated: false,
-          ancestors: root._id,
-        })
-        .exec(),
-      this.articleModel
-        .countDocuments({
-          projectId: root.projectId,
-          deactivated: false,
-          parentId: root._id,
-        })
-        .exec(),
+      this.articles.countActiveDescendants(root.projectId, root._id),
+      this.articles.countActiveChildren(root.projectId, root._id),
     ]);
 
     return {
@@ -241,9 +203,7 @@ export class DocumentService {
     input: GreenhatDocumentListDTO,
     user: UserAuthBackendDTO,
   ): Promise<GreenhatDocumentDTO[]> {
-    const project = await this.projectModel
-      .findOne({ _id: input.projectId, deactivated: false })
-      .exec();
+    const project = await this.projects.findActive(input.projectId);
 
     if (!project) {
       throw new NotFoundException('Project not found');
@@ -252,27 +212,20 @@ export class DocumentService {
     await this.assertProjectReadCapability(project._id.toString(), user);
 
     if (input.parentId) {
-      const parent = await this.articleModel
-        .findOne({
-          _id: input.parentId,
-          projectId: project._id,
-          deactivated: false,
-        })
-        .exec();
+      const parent = await this.articles.findActive(
+        input.parentId,
+        project._id,
+      );
 
       if (!parent) {
         throw new NotFoundException('Parent document not found in this project');
       }
     }
 
-    const docs = await this.articleModel
-      .find({
-        projectId: project._id,
-        deactivated: false,
-        parentId: input.parentId || null,
-      })
-      .sort({ name: 1, _id: 1 })
-      .exec();
+    const docs = await this.articles.listChildren(
+      project._id,
+      input.parentId || null,
+    );
 
     return docs.map((doc) => this.toDocumentDto(doc));
   }
@@ -288,9 +241,7 @@ export class DocumentService {
       throw new BadRequestException('Only text type is supported for now');
     }
 
-    const doc = await this.articleModel
-      .findOne({ _id: documentId, deactivated: false })
-      .exec();
+    const doc = await this.articles.findActive(documentId);
 
     if (!doc) {
       throw new NotFoundException('Document not found');
@@ -298,7 +249,7 @@ export class DocumentService {
 
     await this.assertProjectEditCapability(doc.projectId.toString(), user);
 
-    const contents = this.ensureMap<DocLocalizedContent>(doc.contentsByLocale);
+    const contents = this.ensureMap<IDocLocalizedContent>(doc.contentsByLocale);
     contents.set(input.locale, {
       type: 'text',
       content: input.content,
@@ -314,7 +265,7 @@ export class DocumentService {
     }
 
     doc.updatedBy = user.id;
-    await doc.save();
+    await this.articles.save(doc);
     return this.toDocumentDto(doc);
   }
 
@@ -371,7 +322,7 @@ export class DocumentService {
     }
   }
 
-  private toDocumentDto(doc: DocArticle): GreenhatDocumentDTO {
+  private toDocumentDto(doc: IDocArticleModel): GreenhatDocumentDTO {
     return {
       _id: doc._id.toString(),
       projectId: doc.projectId.toString(),
@@ -390,11 +341,11 @@ export class DocumentService {
 
   private mapLocalizedContents(
     input:
-      | Map<string, DocLocalizedContent>
-      | Record<string, DocLocalizedContent>
+      | Map<string, IDocLocalizedContent>
+      | Record<string, IDocLocalizedContent>
       | undefined,
   ): Record<string, GreenhatLocalizedContentDTO> {
-    const raw = this.mapToRecord<DocLocalizedContent>(input);
+    const raw = this.mapToRecord<IDocLocalizedContent>(input);
     const out: Record<string, GreenhatLocalizedContentDTO> = {};
     for (const [locale, value] of Object.entries(raw)) {
       out[locale] = {

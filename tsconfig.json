@@ -80,6 +80,12 @@
             "@ubs-platform/greenhat-entity-mongo/*": [
                 "libs/greenhat-entity-mongo/src/*"
             ],
+            "@ubs-platform/greenhat-repository": [
+                "libs/greenhat-repository/src"
+            ],
+            "@ubs-platform/greenhat-repository/*": [
+                "libs/greenhat-repository/src/*"
+            ],
             "@ubs-platform/greenhat-webservice": [
                 "libs/greenhat-webservice/src"
             ],
@@ -113,6 +119,12 @@
             "@ubs-platform/notify-entity-mongo/*": [
                 "libs/notify-entity-mongo/src/*"
             ],
+            "@ubs-platform/notify-repository": [
+                "libs/notify-repository/src"
+            ],
+            "@ubs-platform/notify-repository/*": [
+                "libs/notify-repository/src/*"
+            ],
             "@ubs-platform/notify-webservice": ["libs/notify-webservice/src"],
             "@ubs-platform/notify-webservice/*": [
                 "libs/notify-webservice/src/*"
@@ -126,6 +138,12 @@
             ],
             "@ubs-platform/social-entity-mongo/*": [
                 "libs/social-entity-mongo/src/*"
+            ],
+            "@ubs-platform/social-repository": [
+                "libs/social-repository/src"
+            ],
+            "@ubs-platform/social-repository/*": [
+                "libs/social-repository/src/*"
             ],
             "@ubs-platform/social-webservice": ["libs/social-webservice/src"],
             "@ubs-platform/social-webservice/*": [

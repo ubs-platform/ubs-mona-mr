@@ -1,78 +1,60 @@
-import { Injectable } from '@nestjs/common';
-import { EmailTemplate } from '@ubs-platform/notify-entity-mongo';
-
-import { FilterQuery, Model } from 'mongoose';
+import { Inject, Injectable } from '@nestjs/common';
 import {
     EmailTemplateDTO,
     EmailTemplateSearch,
 } from '@ubs-platform/notify-common';
-import { InjectModel } from '@nestjs/mongoose';
-import { BaseCrudService, MongoRepositoryWrap } from '@ubs-platform/crud-base';
+import { BaseCrudService } from '@ubs-platform/crud-base';
+import { EMAIL_TEMPLATE_REPOSITORY } from '@ubs-platform/notify-repository';
+import type {
+    IEmailTemplateModel,
+    IEmailTemplateRepository,
+} from '@ubs-platform/notify-repository';
 
 @Injectable()
 export class EmailTemplateService extends BaseCrudService<
-    EmailTemplate,
+    IEmailTemplateModel,
     string,
     EmailTemplateDTO,
     EmailTemplateDTO,
     EmailTemplateSearch
 > {
-    /**
-     *
-     */
     constructor(
-        @InjectModel(EmailTemplate.name) private model: Model<EmailTemplate>,
+        @Inject(EMAIL_TEMPLATE_REPOSITORY)
+        private repository: IEmailTemplateRepository,
     ) {
-        super(new MongoRepositoryWrap<EmailTemplate>(model));
+        super(repository);
     }
 
-    generateNewModel(): EmailTemplate {
-        return new this.model();
+    generateNewModel(): IEmailTemplateModel {
+        return this.repository.newModel();
     }
 
     getIdFieldNameFromInput(i: EmailTemplateDTO): string {
         return i._id!;
     }
-    
-    getIdFieldNameFromModel(i: EmailTemplate): string {
+
+    getIdFieldNameFromModel(i: IEmailTemplateModel): string {
         return i._id as string;
     }
 
-    async searchParams(
-        s: EmailTemplateSearch,
-    ): Promise<FilterQuery<EmailTemplate>> {
-        const searchQueries: FilterQuery<EmailTemplate> = {};
-        if (s) {
-            if (s.htmlContentContains != null) {
-                searchQueries.htmlContent = {
-                    // like search
-                    $regex: '.*' + s.htmlContentContains + '.*',
-                };
-            }
-
-            if (s.nameContains != null) {
-                searchQueries.name = {
-                    // like search
-                    $regex: '.*' + s.nameContains + '.*',
-                };
-            }
-        }
-
-        return searchQueries;
+    async searchParams(s?: Partial<EmailTemplateSearch>): Promise<any> {
+        return this.repository.searchQuery(s);
     }
 
-    toOutput(m: EmailTemplate): EmailTemplateDTO | Promise<EmailTemplateDTO> {
+    toOutput(
+        m: IEmailTemplateModel,
+    ): EmailTemplateDTO | Promise<EmailTemplateDTO> {
         return {
             htmlContent: m.htmlContent as string,
-            name: m.name?.toString(),
+            name: m.name?.toString() as string,
             _id: m._id as string,
         };
     }
 
     moveIntoModel(
-        model: EmailTemplate,
+        model: IEmailTemplateModel,
         i: EmailTemplateDTO,
-    ): EmailTemplate | Promise<EmailTemplate> {
+    ): IEmailTemplateModel | Promise<IEmailTemplateModel> {
         model.htmlContent = i.htmlContent;
         model.name = i.name;
         return model;

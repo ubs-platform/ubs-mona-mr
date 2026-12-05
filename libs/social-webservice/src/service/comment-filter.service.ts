@@ -1,12 +1,19 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { InjectModel } from '@nestjs/mongoose';
-import { Model, Types } from 'mongoose';
+import {
+    BadRequestException,
+    Inject,
+    Injectable,
+    NotFoundException,
+} from '@nestjs/common';
 import {
     CommentFilterPatternAddDTO,
     CommentFilterPatternDTO,
     CommentFilterPatternImportResultDTO,
 } from '@ubs-platform/social-common';
-import { CommentFilterPattern } from '@ubs-platform/social-entity-mongo';
+import { SOCIAL_COMMENT_FILTER_PATTERN_REPOSITORY } from '@ubs-platform/social-repository';
+import type {
+    ICommentFilterPatternFields,
+    ICommentFilterPatternRepository,
+} from '@ubs-platform/social-repository';
 import {
     CompiledPattern,
     FilterDecision,
@@ -28,8 +35,8 @@ export class CommentFilterService {
     private cache: { at: number; compiled: CompiledPattern[] } | null = null;
 
     constructor(
-        @InjectModel(CommentFilterPattern.name)
-        private patternModel: Model<CommentFilterPattern>,
+        @Inject(SOCIAL_COMMENT_FILTER_PATTERN_REPOSITORY)
+        private patterns: ICommentFilterPatternRepository,
     ) {}
 
     async evaluate(text: string, entityGroup?: string): Promise<FilterDecision> {
@@ -41,7 +48,7 @@ export class CommentFilterService {
         if (this.cache && now - this.cache.at < CACHE_TTL_MS) {
             return this.cache.compiled;
         }
-        const docs = await this.patternModel.find({ enabled: true }).lean();
+        const docs = await this.patterns.findEnabled();
         const compiled: CompiledPattern[] = [];
         for (const d of docs) {
             try {
@@ -59,32 +66,26 @@ export class CommentFilterService {
     }
 
     async list(): Promise<CommentFilterPatternDTO[]> {
-        return (await this.patternModel.find().sort({ _id: 1 }).lean()).map(
-            (a) => this.toDto(a),
-        );
+        return (await this.patterns.findAll()).map((a) => this.toDto(a));
     }
 
     async create(dto: CommentFilterPatternAddDTO): Promise<CommentFilterPatternDTO> {
         this.validateOrThrow(dto);
-        const doc = await new this.patternModel(this.toEntityFields(dto)).save();
+        const doc = await this.patterns.create(this.toEntityFields(dto));
         this.invalidate();
-        return this.toDto(doc.toObject());
+        return this.toDto(doc);
     }
 
     async update(id: string, dto: CommentFilterPatternAddDTO): Promise<CommentFilterPatternDTO> {
         this.validateOrThrow(dto);
-        const doc = await this.patternModel.findByIdAndUpdate(
-            id,
-            this.toEntityFields(dto),
-            { new: true },
-        );
+        const doc = await this.patterns.update(id, this.toEntityFields(dto));
         if (!doc) throw new NotFoundException('filter-pattern', id);
         this.invalidate();
-        return this.toDto(doc.toObject());
+        return this.toDto(doc);
     }
 
     async delete(id: string) {
-        await this.patternModel.findByIdAndDelete(id);
+        await this.patterns.deleteById(id);
         this.invalidate();
     }
 
@@ -93,7 +94,9 @@ export class CommentFilterService {
         if (err) throw new BadRequestException(err);
     }
 
-    private toEntityFields(dto: CommentFilterPatternAddDTO) {
+    private toEntityFields(
+        dto: CommentFilterPatternAddDTO,
+    ): ICommentFilterPatternFields {
         return {
             pattern: dto.pattern.trim(),
             type: dto.type,
@@ -112,36 +115,23 @@ export class CommentFilterService {
 
     /**
      * Tüm pattern'leri dosyadakilerle değiştirir. Bir kayıt bile hatalıysa hiçbir şey yazılmaz.
-     * Transaction olmadığı için: önce yeniler batch işaretiyle eklenir, başarılıysa eskiler silinir;
-     * ekleme yarıda kalırsa sadece yeni batch geri alınır ve eski set korunur.
+     * Ekleme yarıda kalırsa eski set korunur (bkz. repository `replaceAll`).
      */
     async importReplace(body: unknown): Promise<CommentFilterPatternImportResultDTO> {
         const { items, errors } = validateImport(body);
         if (errors.length) {
             throw new BadRequestException({ message: 'import-invalid', errors });
         }
-        const importBatchId = new Types.ObjectId().toString();
         try {
-            await this.patternModel.insertMany(
-                items.map((a) => ({
-                    ...this.toEntityFields(a as CommentFilterPatternAddDTO),
-                    importBatchId,
-                })),
+            const removed = await this.patterns.replaceAll(
+                items.map((a) =>
+                    this.toEntityFields(a as CommentFilterPatternAddDTO),
+                ),
             );
-        } catch (e) {
-            await this.patternModel.deleteMany({ importBatchId });
+            return { imported: items.length, removed };
+        } finally {
             this.invalidate();
-            throw e;
         }
-        const removed = await this.patternModel.deleteMany({
-            importBatchId: { $ne: importBatchId },
-        });
-        await this.patternModel.updateMany(
-            { importBatchId },
-            { $unset: { importBatchId: 1 } },
-        );
-        this.invalidate();
-        return { imported: items.length, removed: removed.deletedCount ?? 0 };
     }
 
     private toDto(a: any): CommentFilterPatternDTO {

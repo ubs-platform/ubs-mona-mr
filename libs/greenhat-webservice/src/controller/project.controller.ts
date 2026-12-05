@@ -7,7 +7,7 @@ import {
   GreenhatProjectDTO,
   GreenhatProjectSearchDTO,
 } from '@ubs-platform/greenhat-common';
-import { DocProject } from '@ubs-platform/greenhat-entity-mongo';
+import type { IDocProjectModel } from '@ubs-platform/greenhat-repository';
 import { ProjectService } from '../service/project.service';
 
 @Controller('greenhat/project')
@@ -17,7 +17,7 @@ import { ProjectService } from '../service/project.service';
   },
 })
 export class ProjectController extends BaseCrudController<
-  DocProject,
+  IDocProjectModel,
   string,
   GreenhatProjectDTO,
   GreenhatProjectDTO,

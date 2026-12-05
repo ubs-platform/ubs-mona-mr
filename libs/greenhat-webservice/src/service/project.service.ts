@@ -1,12 +1,19 @@
-import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import { InjectModel } from '@nestjs/mongoose';
-import { FilterQuery, Model } from 'mongoose';
-import { BaseCrudService, MongoRepositoryWrap } from '@ubs-platform/crud-base';
+import {
+  ForbiddenException,
+  Inject,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { BaseCrudService } from '@ubs-platform/crud-base';
 import {
   GreenhatProjectDTO,
   GreenhatProjectSearchDTO,
 } from '@ubs-platform/greenhat-common';
-import { DocProject } from '@ubs-platform/greenhat-entity-mongo';
+import { DOC_PROJECT_REPOSITORY } from '@ubs-platform/greenhat-repository';
+import type {
+  IDocProjectModel,
+  IDocProjectRepository,
+} from '@ubs-platform/greenhat-repository';
 import {
   EntityOwnershipService,
 } from '@ubs-platform/users-microservice-helper';
@@ -19,33 +26,33 @@ const PROJECT_READ_CAPABILITIES = ['OWNER', 'EDITOR', 'VIEWER'];
 
 @Injectable()
 export class ProjectService extends BaseCrudService<
-  DocProject,
+  IDocProjectModel,
   string,
   GreenhatProjectDTO,
   GreenhatProjectDTO,
   GreenhatProjectSearchDTO
 > {
   constructor(
-    @InjectModel(DocProject.name)
-    private readonly projectModel: Model<DocProject>,
+    @Inject(DOC_PROJECT_REPOSITORY)
+    private readonly repository: IDocProjectRepository,
     private readonly eoService: EntityOwnershipService,
   ) {
-    super(new MongoRepositoryWrap<DocProject>(projectModel));
+    super(repository);
   }
 
-  generateNewModel(): DocProject {
-    return new this.projectModel();
+  generateNewModel(): IDocProjectModel {
+    return this.repository.newModel();
   }
 
   getIdFieldNameFromInput(i: GreenhatProjectDTO): string {
     return i._id!;
   }
 
-  getIdFieldNameFromModel(i: DocProject): string {
+  getIdFieldNameFromModel(i: IDocProjectModel): string {
     return i._id.toString();
   }
 
-  async toOutput(m: DocProject): Promise<GreenhatProjectDTO> {
+  async toOutput(m: IDocProjectModel): Promise<GreenhatProjectDTO> {
     return {
       _id: m._id.toString(),
       slug: m.slug,
@@ -59,9 +66,9 @@ export class ProjectService extends BaseCrudService<
   }
 
   moveIntoModel(
-    model: DocProject,
+    model: IDocProjectModel,
     i: GreenhatProjectDTO,
-  ): DocProject | Promise<DocProject> {
+  ): IDocProjectModel | Promise<IDocProjectModel> {
     model.slug = (i.slug || this.generateTimeSlug()).trim();
     model.title = i.title?.trim();
     model.description = i.description?.trim() || '';
@@ -70,7 +77,7 @@ export class ProjectService extends BaseCrudService<
   }
 
   async beforeCreateOrEdit(
-    model: DocProject,
+    model: IDocProjectModel,
     input: GreenhatProjectDTO,
     mode: 'EDIT' | 'CREATE',
     user?: UserAuthBackendDTO,
@@ -86,35 +93,15 @@ export class ProjectService extends BaseCrudService<
   async searchParams(
     s?: Partial<GreenhatProjectSearchDTO>,
     u?: UserAuthBackendDTO,
-  ): Promise<FilterQuery<DocProject>> {
-    const where: FilterQuery<DocProject> = {};
-
-    if (s?._id) {
-      where._id = s._id;
-    }
-
-    if (s?.slug) {
-      where.slug = s.slug;
-    }
-
-    if (s?.titleContains) {
-      where.title = { $regex: `.*${s.titleContains}.*`, $options: 'i' };
-    }
-
-    if (s?.deactivated === 'ONLY_DEACTIVATED') {
-      where.deactivated = true;
-    } else if (s?.deactivated === 'ALL') {
-      // no-op
-    } else {
-      where.deactivated = false;
-    }
+  ): Promise<any> {
+    let ownedIds: string[] | undefined;
 
     if (s?.admin !== 'true') {
       if (!u) {
         throw new ForbiddenException('User information is required for search');
       }
 
-      const ownedIds = await lastValueFrom(
+      ownedIds = await lastValueFrom(
         this.eoService.searchOwnershipEntityIdsByUser({
           entityGroup: GREENHAT_ENTITY_GROUP,
           entityName: GREENHAT_ENTITY_NAME_PROJECT,
@@ -126,13 +113,9 @@ export class ProjectService extends BaseCrudService<
           requestedCapabilities: [[Capability.OWNER], [Capability.EDIT], [Capability.VIEW]],
         }),
       );
-
-      where._id = {
-        $in: ownedIds.length > 0 ? ownedIds : ['000000000000000000000000'],
-      };
     }
 
-    return where;
+    return this.repository.searchQuery(s, ownedIds);
   }
 
   override async afterCreate(
@@ -158,13 +141,10 @@ export class ProjectService extends BaseCrudService<
     id: string,
     user?: UserAuthBackendDTO,
   ): Promise<GreenhatProjectDTO> {
-    const existing = await this.projectModel.findById(id).exec();
+    const existing = await this.repository.softDelete(id, user?.id);
     if (!existing) {
       throw new NotFoundException('Project not found');
     }
-    existing.deactivated = true;
-    existing.updatedBy = user?.id || existing.updatedBy;
-    await existing.save();
     return this.toOutput(existing);
   }
 

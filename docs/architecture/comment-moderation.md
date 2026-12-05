@@ -4,6 +4,7 @@ Yorumlar kaydedilmeden önce admin tarafından tanımlanan **pattern**'lere kar�
 Kod: `libs/social-webservice/src/filter/comment-filter.engine.ts` (saf motor),
 `service/comment-filter.service.ts` (pattern CRUD + cache), `service/comment-moderation.service.ts` (moderatör işlemleri),
 `service/comment.service.ts` (`insertComment` / `editComment` entegrasyonu).
+Veritabanı erişimi `libs/social-repository` arayüzleri üzerinden yapılır; Mongo sorguları `libs/social-entity-mongo/src/*.repository.mongo.ts` içindedir.
 
 ## Flag ve aksiyon ayrı kavramlardır
 
@@ -48,8 +49,9 @@ Kod: `libs/social-webservice/src/filter/comment-filter.engine.ts` (saf motor),
 - Import gövdesi bu biçim ya da düz dizi olabilir. Önce **tüm** kayıtlar doğrulanır (şekil + `validatePatternSource`);
   bir tane bile hatalıysa hiçbir şey yazılmaz ve `400 { message: 'import-invalid', errors: [{ index, code }] }` döner
   (`index: -1` dosyanın geneli: `import-not-array`, `import-empty`, `import-too-large`).
-- Hata yoksa set **tamamen değiştirilir**: dosyada olmayan pattern'ler silinir. Transaction olmadığı için yeni kayıtlar önce
-  `importBatchId` ile eklenir, sonra eskiler silinir ve işaret kaldırılır; ekleme yarıda kalırsa sadece yeni batch silinir.
+- Hata yoksa set **tamamen değiştirilir**: dosyada olmayan pattern'ler silinir (`ICommentFilterPatternRepository.replaceAll`).
+  Mongo implementasyonunda transaction olmadığı için yeni kayıtlar önce `importBatchId` ile eklenir, sonra eskiler silinir
+  ve işaret kaldırılır; ekleme yarıda kalırsa sadece yeni batch silinir.
 - En fazla 1000 kayıt; ayrıca Express'in varsayılan 100 KB gövde sınırı geçerlidir (aşılırsa 413).
 
 ## Admin endpoint'leri (`UBS-SOCIAL:MODERATOR` veya `ADMIN`)

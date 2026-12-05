@@ -1,14 +1,15 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
-import { InjectModel } from '@nestjs/mongoose';
-import { Model } from 'mongoose';
+import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { SearchRequest } from '@ubs-platform/crud-base-common';
-import { MongooseSearchUtil } from '@ubs-platform/crud-base';
 import {
     CommentDTO,
     CommentFlagEditDTO,
     CommentModerationSearchDTO,
 } from '@ubs-platform/social-common';
-import { SocialComment } from '@ubs-platform/social-entity-mongo';
+import { SOCIAL_COMMENT_REPOSITORY } from '@ubs-platform/social-repository';
+import type {
+    CommentModerationCriteria,
+    ISocialCommentRepository,
+} from '@ubs-platform/social-repository';
 import { UserAuthBackendDTO } from '@ubs-platform/users-common';
 import { CommentMapper } from '../mapper/comment.mapper';
 import { CommentMetaService } from './comment-meta.service';
@@ -17,8 +18,8 @@ import { CommentMetaService } from './comment-meta.service';
 @Injectable()
 export class CommentModerationService {
     constructor(
-        @InjectModel(SocialComment.name)
-        private commentModel: Model<SocialComment>,
+        @Inject(SOCIAL_COMMENT_REPOSITORY)
+        private comments: ISocialCommentRepository,
         private commentMapper: CommentMapper,
         private commentMetaService: CommentMetaService,
     ) {}
@@ -29,14 +30,14 @@ export class CommentModerationService {
         (edit.add ?? []).map((f) => f.trim()).filter(Boolean).forEach((f) => flags.add(f));
         (edit.remove ?? []).forEach((f) => flags.delete(f.trim()));
         comment.flags = [...flags];
-        await comment.save();
+        await this.comments.save(comment);
     }
 
     /** Shadow yorumu otomatik silinmekten çıkarır (örn. aimoderator için veri olarak saklamak). */
     async keepShadow(id: string) {
         const comment = await this.mustFind(id);
         comment.shadowExpiresAt = undefined;
-        await comment.save();
+        await this.comments.save(comment);
     }
 
     /** Yanlış pozitif: yorumu herkese görünür yapar. Sayaçlar bu noktada güncellenir. */
@@ -47,21 +48,18 @@ export class CommentModerationService {
         comment.shadowExpiresAt = undefined;
         const alreadyCounted = !!comment.shadowCounted;
         comment.shadowCounted = undefined;
-        await comment.save();
+        await this.comments.save(comment);
         if (alreadyCounted) return;
 
         const meta = await this.commentMetaService.findOrCreateNewMeta(comment);
         await this.commentMetaService.increaseExisting(comment as any, meta);
         if (comment.childOfCommentId) {
-            await this.commentModel.updateOne(
-                { _id: comment.childOfCommentId },
-                { $inc: { childCommentsCount: 1 } },
-            );
+            await this.comments.incrementChildCount(comment.childOfCommentId);
         }
     }
 
     async deleteComment(id: string) {
-        await this.commentModel.findByIdAndDelete(id);
+        await this.comments.deleteById(id);
     }
 
     async search(
@@ -73,28 +71,25 @@ export class CommentModerationService {
             .split(',')
             .map((a) => a.trim())
             .filter(Boolean);
-        const match: Record<string, any> = {
-            ...(flags.length ? { flags: { $in: flags } } : {}),
-            ...(search.moderationStatus
-                ? { moderationStatus: search.moderationStatus }
-                : {}),
-            ...(search.entityGroup ? { entityGroup: search.entityGroup } : {}),
+        const criteria: CommentModerationCriteria = {
+            flagsAny: flags,
+            moderationStatus: search.moderationStatus || undefined,
+            entityGroup: search.entityGroup || undefined,
         };
         // Filtresiz çağrı tüm yorumları döker; en az bir kriter iste.
-        if (Object.keys(match).length === 0) {
-            match.$or = [
-                { 'flags.0': { $exists: true } },
-                { moderationStatus: 'SHADOW' },
-            ];
+        if (
+            !flags.length &&
+            !criteria.moderationStatus &&
+            !criteria.entityGroup
+        ) {
+            criteria.flaggedOrShadow = true;
         }
-        const dir = pagination.sortRotation == 'asc' ? 1 : -1;
-        const result = await MongooseSearchUtil.modelSearch(
-            this.commentModel,
-            pagination.size,
-            pagination.page,
-            { creationDate: dir, _id: dir },
-            { $match: match },
-        );
+        const direction = pagination.sortRotation == 'asc' ? 1 : -1;
+        const result = await this.comments.searchModeration(criteria, {
+            page: pagination.page,
+            size: pagination.size,
+            direction,
+        });
         return result.mapAsync(async (a) => {
             const meta = await this.commentMetaService.findOrCreateNewMeta(a);
             return (await this.commentMapper.toDto(a, meta, currentUser)) as CommentDTO;
@@ -102,7 +97,7 @@ export class CommentModerationService {
     }
 
     private async mustFind(id: string) {
-        const comment = await this.commentModel.findById(id);
+        const comment = await this.comments.findById(id);
         if (!comment) throw new NotFoundException('comment', id);
         return comment;
     }

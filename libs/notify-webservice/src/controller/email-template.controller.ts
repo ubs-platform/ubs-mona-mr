@@ -1,5 +1,5 @@
 import { Controller } from '@nestjs/common';
-import { EmailTemplate } from '@ubs-platform/notify-entity-mongo';
+import type { IEmailTemplateModel } from '@ubs-platform/notify-repository';
 import { EmailTemplateService } from '../service/email-template.service';
 import {
     EmailTemplateDTO,
@@ -10,7 +10,7 @@ import { BaseCrudController, CrudControllerConfig } from '@ubs-platform/crud-bas
 @Controller('email-template')
 @CrudControllerConfig({ authorization: { ALL: { needsAuthenticated: true, roles: ['ADMIN'] } } })
 export class EmailTemplateController extends BaseCrudController<
-    EmailTemplate,
+    IEmailTemplateModel,
     string,
     EmailTemplateDTO,
     EmailTemplateDTO,

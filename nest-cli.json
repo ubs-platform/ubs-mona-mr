@@ -199,6 +199,15 @@
         "tsConfigPath": "apps/greenhat/tsconfig.app.json"
       }
     },
+    "greenhat-repository": {
+      "type": "library",
+      "root": "libs/greenhat-repository",
+      "entryFile": "index",
+      "sourceRoot": "libs/greenhat-repository/src",
+      "compilerOptions": {
+        "tsConfigPath": "libs/greenhat-repository/tsconfig.lib.json"
+      }
+    },
     "greenhat-entity-mongo": {
       "type": "library",
       "root": "libs/greenhat-entity-mongo",
@@ -280,6 +289,15 @@
         "tsConfigPath": "libs/notify-entity-mongo/tsconfig.lib.json"
       }
     },
+    "notify-repository": {
+      "type": "library",
+      "root": "libs/notify-repository",
+      "entryFile": "index",
+      "sourceRoot": "libs/notify-repository/src",
+      "compilerOptions": {
+        "tsConfigPath": "libs/notify-repository/tsconfig.lib.json"
+      }
+    },
     "notify-webservice": {
       "type": "library",
       "root": "libs/notify-webservice",
@@ -332,6 +350,15 @@
       "sourceRoot": "libs/social-entity-mongo/src",
       "compilerOptions": {
         "tsConfigPath": "libs/social-entity-mongo/tsconfig.lib.json"
+      }
+    },
+    "social-repository": {
+      "type": "library",
+      "root": "libs/social-repository",
+      "entryFile": "index",
+      "sourceRoot": "libs/social-repository/src",
+      "compilerOptions": {
+        "tsConfigPath": "libs/social-repository/tsconfig.lib.json"
       }
     },
     "social-webservice": {

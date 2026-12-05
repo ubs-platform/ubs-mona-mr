@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { SocialComment } from '@ubs-platform/social-entity-mongo';
+import type { ISocialCommentModel as SocialComment } from '@ubs-platform/social-repository';
 
 import {
     Capability,

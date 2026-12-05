@@ -1,45 +1,35 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
-import { Document, Model } from 'mongoose';
+import { Inject, Injectable } from '@nestjs/common';
 
 import {
     BanUserDTO,
     CommentMetaSearchDTO,
     CommentSearchDTO,
 } from '@ubs-platform/social-common';
-import { InjectModel } from '@nestjs/mongoose';
-import {
-    SocialCommentMeta,
-    SocialCommentMetaDocument,
-} from '@ubs-platform/social-entity-mongo';
+import { SOCIAL_COMMENT_META_REPOSITORY } from '@ubs-platform/social-repository';
+import type {
+    ISocialCommentMetaModel,
+    ISocialCommentMetaRepository,
+} from '@ubs-platform/social-repository';
 import { UserService } from '@ubs-platform/users-microservice-helper';
 import { UserDTO } from '@ubs-platform/users-common';
 @Injectable()
 export class CommentMetaService {
     constructor(
-        @InjectModel(SocialCommentMeta.name)
-        private commentMetaModel: Model<SocialCommentMeta>,
+        @Inject(SOCIAL_COMMENT_META_REPOSITORY)
+        private metas: ISocialCommentMetaRepository,
         private userService: UserService,
     ) {}
 
     public async findOrCreateNewMeta(commentDto: CommentMetaSearchDTO) {
-        let commentMeta = await this.commentMetaModel.findOne({
+        const key = {
             entityGroup: commentDto.entityGroup,
             mainEntityId: commentDto.mainEntityId,
             mainEntityName: commentDto.mainEntityName,
-        });
-        if (commentMeta == null) {
-            commentMeta = new this.commentMetaModel({
-                entityGroup: commentDto.entityGroup,
-                mainEntityId: commentDto.mainEntityId,
-                mainEntityName: commentDto.mainEntityName,
-                commentingStatus: 'ALLOW',
-                bannedUsers: [],
-                length: 0,
-            });
-
-            await commentMeta.save();
-        }
-        return commentMeta;
+        };
+        return (
+            (await this.metas.findByKey(key)) ??
+            (await this.metas.createDefault(key))
+        );
     }
 
     public async increase(commentDto: CommentSearchDTO) {
@@ -49,7 +39,7 @@ export class CommentMetaService {
 
     public async increaseExisting(
         commentDto: CommentSearchDTO,
-        u: SocialCommentMeta,
+        u: ISocialCommentMetaModel,
     ) {
         const willBeIncreased = u.subItemLengths.findIndex(
             (a) =>
@@ -66,9 +56,7 @@ export class CommentMetaService {
                 length: 1,
             });
         }
-        // 
-        await (u as any).markModified('subItemLengths');
-        await (u as any).save();
+        await this.metas.save(u);
     }
 
     public async count(commentDto: CommentSearchDTO) {
@@ -89,7 +77,7 @@ export class CommentMetaService {
         const u = await this.findOrCreateNewMeta(comment);
         if (u && !u.commentingDisabledUserIds.includes(comment.byUserId)) {
             u.commentingDisabledUserIds.push(comment.byUserId);
-            await u.save();
+            await this.metas.save(u);
         }
     }
 
@@ -98,7 +86,7 @@ export class CommentMetaService {
         const index = u.commentingDisabledUserIds.indexOf(comment.byUserId);
         if (u && index > -1) {
             u.commentingDisabledUserIds.splice(index, 1);
-            await u.save();
+            await this.metas.save(u);
         }
     }
 
@@ -113,7 +101,7 @@ export class CommentMetaService {
     ) {
         const u = await this.findOrCreateNewMeta(comment);
         u.commentingStatus = newStatus;
-        await u.save();
+        await this.metas.save(u);
     }
 
     async getBlockedUsers(comment: CommentMetaSearchDTO) {

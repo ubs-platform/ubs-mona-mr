@@ -4,11 +4,13 @@ import {
     CommentAddDTO,
     CommentDTO,
 } from '@ubs-platform/social-common';
-import { SocialComment } from '@ubs-platform/social-entity-mongo';
+import type {
+    ISocialCommentMetaModel,
+    ISocialCommentModel,
+} from '@ubs-platform/social-repository';
 import { UserAuthBackendDTO } from '@ubs-platform/users-common';
 import { lastValueFrom } from 'rxjs';
 import { CommentAbilityCheckService } from '../service/comment-ability-check.service';
-import { SocialCommentMeta } from '@ubs-platform/social-entity-mongo';
 import { isModerator } from '../consts/role-consts';
 
 @Injectable()
@@ -19,8 +21,8 @@ export class CommentMapper {
     constructor(private commentAbilityService: CommentAbilityCheckService) {}
 
     async toDto(
-        comment: SocialComment,
-        commentMeta: SocialCommentMeta,
+        comment: ISocialCommentModel,
+        commentMeta: ISocialCommentMetaModel,
         currentUser?: UserAuthBackendDTO,
     ) {
         const moderator = isModerator(currentUser);
@@ -64,8 +66,7 @@ export class CommentMapper {
     }
 
     moveToEntity(
-        commentModel: import('mongoose').Document<unknown, any, SocialComment> &
-            Omit<SocialComment & Required<{ _id: String }>, never>,
+        commentModel: ISocialCommentModel,
         commentDto: CommentAddDTO,
     ) {
         commentModel.textContent = commentDto.textContent;

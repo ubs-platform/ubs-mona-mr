@@ -1,7 +1,9 @@
-import { Injectable } from '@nestjs/common';
-import { InjectModel } from '@nestjs/mongoose';
-import { Model } from 'mongoose';
-import { ApplicationSocialRestriction } from '@ubs-platform/social-entity-mongo';
+import { Inject, Injectable } from '@nestjs/common';
+import { SOCIAL_RESTRICTION_REPOSITORY } from '@ubs-platform/social-repository';
+import type {
+    IApplicationSocialRestrictionModel,
+    IApplicationSocialRestrictionRepository,
+} from '@ubs-platform/social-repository';
 import {
     ApplicationSocialRestrictionAddDTO,
     ApplicationSocialRestrictionDTO,
@@ -11,8 +13,8 @@ import {
 @Injectable()
 export class ApplicationSocialRestrictionService {
     constructor(
-        @InjectModel(ApplicationSocialRestriction.name)
-        private readonly restrictionModel: Model<ApplicationSocialRestriction>,
+        @Inject(SOCIAL_RESTRICTION_REPOSITORY)
+        private readonly restrictions: IApplicationSocialRestrictionRepository,
     ) {}
 
     // Kullanıcıya yorum yapma engeli ekleme. Tarih yoksa endless true olacak
@@ -44,18 +46,16 @@ export class ApplicationSocialRestrictionService {
             ovo.endless = endless;
             ovo.until = until;
             ovo.note = restrictionAdd.note;
-            await ovo.save();
+            await this.restrictions.save(ovo);
             return this.toDto(ovo)!;
         } else {
-            const restriction = new this.restrictionModel({
+            const restriction = await this.restrictions.create({
                 userId: restrictionAdd.userId,
                 restriction: restrictionAdd.restriction,
                 until,
                 note: restrictionAdd.note,
                 endless,
             });
-
-            await restriction.save();
             return this.toDto(restriction)!;
         }
     }
@@ -65,22 +65,18 @@ export class ApplicationSocialRestrictionService {
     ) {
         await this.cleanExpired();
         console.info(new Date());
-        const data = await this.restrictionModel.findOne({
-            userId: restrictionSearch.userId,
-            restriction: restrictionSearch.restriction,
-            $or: [{ endless: true }, { until: { $gte: new Date() } }],
-        });
+        const data = await this.restrictions.findActive(
+            restrictionSearch.userId,
+            restrictionSearch.restriction,
+            new Date(),
+        );
         console.info(data);
         return data;
     }
 
     async cleanExpired() {
-        console.info(
-            await this.restrictionModel.deleteMany({
-                endless: { $eq: false },
-                until: { $lt: new Date() },
-            }),
-        );
+        const deletedCount = await this.restrictions.deleteExpired(new Date());
+        console.info({ deletedCount });
     }
 
     // Kullanıcının yorum yapma engelinin olup olmadığını kontrol etme
@@ -93,15 +89,7 @@ export class ApplicationSocialRestrictionService {
     }
 
     private toDto(
-        restriction?: import('mongoose').Document<
-            unknown,
-            any,
-            ApplicationSocialRestriction
-        > &
-            Omit<
-                ApplicationSocialRestriction & Required<{ _id: String }>,
-                never
-            >,
+        restriction?: IApplicationSocialRestrictionModel | null,
     ): ApplicationSocialRestrictionDTO | null {
         if (restriction) {
             return {
@@ -119,22 +107,15 @@ export class ApplicationSocialRestrictionService {
     async isUserRestrictedFrom(
         restrictionSearch: ApplicationSocialRestrictionSearchDTO,
     ): Promise<boolean> {
-        const now = new Date();
-        const restriction = await this.restrictionModel.findOne({
-            userId: restrictionSearch.userId,
-            restriction: restrictionSearch.restriction,
-            $or: [{ endless: true }, { until: { $gte: now } }],
-        });
-
         return !(await this.userRestrictionDetails(restrictionSearch));
     }
 
     async removeCommentRestriction(
         restrictionRemove: ApplicationSocialRestrictionSearchDTO,
     ): Promise<void> {
-        await this.restrictionModel.deleteMany({
-            userId: { $eq: restrictionRemove.userId },
-            restriction: { $eq: restrictionRemove.restriction },
-        });
+        await this.restrictions.deleteByUser(
+            restrictionRemove.userId,
+            restrictionRemove.restriction,
+        );
     }
 }

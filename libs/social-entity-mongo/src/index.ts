@@ -5,3 +5,7 @@ export * from './reaction';
 export * from './comment-filter-pattern';
 export * from './application-social-restriction';
 export * from './social-entity-mongo.module';
+export * from './comment.repository.mongo';
+export * from './comment-meta.repository.mongo';
+export * from './comment-filter-pattern.repository.mongo';
+export * from './application-social-restriction.repository.mongo';

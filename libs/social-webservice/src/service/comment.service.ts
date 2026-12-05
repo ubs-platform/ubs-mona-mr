@@ -1,11 +1,15 @@
 import {
     BadRequestException,
+    Inject,
     Injectable,
     NotFoundException,
     UnauthorizedException,
 } from '@nestjs/common';
-import { FilterQuery, Model, Types } from 'mongoose';
-import { SocialComment } from '@ubs-platform/social-entity-mongo';
+import { SOCIAL_COMMENT_REPOSITORY } from '@ubs-platform/social-repository';
+import type {
+    CommentSearchCriteria,
+    ISocialCommentRepository,
+} from '@ubs-platform/social-repository';
 
 import { Capability, UserAuthBackendDTO } from '@ubs-platform/users-common';
 import {
@@ -17,24 +21,20 @@ import {
 } from '@ubs-platform/social-common';
 import { EntityOwnershipService } from '@ubs-platform/users-microservice-helper';
 import { CommentMapper } from '../mapper/comment.mapper';
-import { InjectModel } from '@nestjs/mongoose';
 import { CommentMetaService } from './comment-meta.service';
 import { CommentAbilityCheckService } from './comment-ability-check.service';
 import { CommentFilterService } from './comment-filter.service';
 import { ApplicationSocialRestrictionService } from './application-social-restriction.service';
 import { isModerator } from '../consts/role-consts';
 import { FilterDecision } from '../filter/comment-filter.engine';
-import { MongooseSearchUtil } from '@ubs-platform/crud-base';
 import { SearchRequest, SearchResult } from '@ubs-platform/crud-base-common';
-import { filter, lastValueFrom } from 'rxjs';
+import { lastValueFrom } from 'rxjs';
 import { Optional } from '@ubs-platform/crud-base-common/utils';
 @Injectable()
 export class CommentService {
     constructor(
-        @InjectModel(SocialComment.name)
-        private commentModel: Model<SocialComment>,
-        // @InjectModel(SocialCommentMeta.name)
-        // private commentMetaModel: Model<SocialCommentMeta>,
+        @Inject(SOCIAL_COMMENT_REPOSITORY)
+        private comments: ISocialCommentRepository,
         private eoService: EntityOwnershipService,
         private commentMapper: CommentMapper,
         private commentMetaService: CommentMetaService,
@@ -95,7 +95,7 @@ export class CommentService {
     ): CommentDTO {
         const now = new Date();
         return {
-            _id: new Types.ObjectId().toString(),
+            _id: this.comments.newId(),
             entityGroup: commentDto.entityGroup,
             mainEntityName: commentDto.mainEntityName,
             mainEntityId: commentDto.mainEntityId,
@@ -118,15 +118,7 @@ export class CommentService {
     }
 
     async renameCommenterUserFullname(u: UserAuthBackendDTO) {
-        await this.commentModel
-            .updateMany(
-                {
-                    byUserId: u.id,
-                },
-                {
-                    byFullName: u.name + ' ' + u.surname,
-                },
-            ).exec();
+        await this.comments.renameAuthor(u.id, u.name + ' ' + u.surname);
     }
 
     // private fillChildrenWithParentIfEmpty(
@@ -168,7 +160,7 @@ export class CommentService {
         let commentMeta =
             await this.commentMetaService.findOrCreateNewMeta(commentDto);
         const parent = commentDto.childOfCommentId
-            ? await this.commentModel.findById(commentDto.childOfCommentId)
+            ? await this.comments.findById(commentDto.childOfCommentId)
             : null;
         // Shadow yoruma verilen cevap da shadow olur
         const shadow =
@@ -178,7 +170,7 @@ export class CommentService {
             commentDto.childEntityId || commentDto.mainEntityId;
         commentDto.childEntityName =
             commentDto.childEntityName || commentDto.mainEntityName;
-        const commentModel = new this.commentModel();
+        const commentModel = this.comments.newModel();
         this.commentMapper.moveToEntity(commentModel, commentDto);
         commentModel.byUserId = currentUser.id;
         commentModel.byFullName = currentUser.name + ' ' + currentUser.surname;
@@ -191,14 +183,14 @@ export class CommentService {
                 Date.now() + this.shadowRetentionMs(),
             );
         }
-        const saved = await commentModel.save();
+        const saved = await this.comments.save(commentModel);
         // Shadow yorum sayaçlara yansımaz; moderatör serbest bırakırsa o zaman artar
         if (!shadow) {
             if (parent) {
                 parent.childCommentsCount = !parent.childCommentsCount
                     ? 1
                     : parent.childCommentsCount + 1;
-                await parent.save();
+                await this.comments.save(parent);
             }
         }
         if (!shadow) {
@@ -215,36 +207,24 @@ export class CommentService {
     ): Promise<SearchResult<CommentDTO>> {
         // console.debug('searchComments called with', { pagination, commentsSearchs });
 
-        const sortingRotation = pagination.sortRotation == 'asc' ? 1 : -1;
-
-        const sortingField: { [key: string]: 1 | -1 } =
-            pagination.sortBy == 'creationDate'
-                ? {
-                    creationDate: sortingRotation,
-                    _id: sortingRotation,
-                }
-                : { votesLength: sortingRotation, _id: sortingRotation };
+        const direction = pagination.sortRotation == 'asc' ? 1 : -1;
+        const sortBy =
+            pagination.sortBy == 'creationDate' ? 'creationDate' : 'votesLength';
 
         // this.fillChildrenWithParentIfEmpty(...comments);
-        const searchQueries = {
-            $match: {
-                $or: await this.commentFilterMatch(
-                    commentsSearchs,
-                    currentUser?.id,
-                    currentUser,
-                ),
-            },
-        };
+        const criteria = await this.commentSearchCriteria(
+            commentsSearchs,
+            currentUser?.id,
+            currentUser,
+        );
 
-        if (searchQueries.$match.$or.length > 0) {
+        if (criteria.length > 0) {
             return (
-                await MongooseSearchUtil.modelSearch(
-                    this.commentModel,
-                    pagination.size,
-                    pagination.page,
-                    sortingField,
-                    searchQueries,
-                )
+                await this.comments.search(criteria, sortBy, {
+                    page: pagination.page,
+                    size: pagination.size,
+                    direction,
+                })
             ).mapAsync(async (a) => {
                 const meta =
                     await this.commentMetaService.findOrCreateNewMeta(a);
@@ -264,26 +244,13 @@ export class CommentService {
         // mongodb aggregeration or conditions
     }
 
-    private regexSearch(str: string): any {
-        return { $regex: '.*' + str + '.*' };
-    }
-
-    private async commentFilterMatch(
+    private async commentSearchCriteria(
         commentsSearch: CommentSearchDTO[],
         userId?: string,
         currentUser?: Optional<UserAuthBackendDTO>,
-    ): Promise<FilterQuery<any>[]> {
-        const filters: FilterQuery<any>[] = [];
+    ): Promise<CommentSearchCriteria[]> {
+        const criteria: CommentSearchCriteria[] = [];
         const moderator = isModerator(currentUser);
-        // Shadow yorumlar sadece yazarına ve moderatöre görünür
-        const shadowVisibility: FilterQuery<any> = moderator
-            ? {}
-            : {
-                $or: [
-                    { moderationStatus: { $ne: 'SHADOW' } },
-                    ...(userId ? [{ byUserId: userId }] : []),
-                ],
-            };
 
         for (let index = 0; index < commentsSearch.length; index++) {
             const commentSearch = commentsSearch[index];
@@ -293,38 +260,23 @@ export class CommentService {
                     .map((f) => f.trim())
                     .filter(Boolean)
                 : [];
-            const currentCommentSearch = {
-                ...shadowVisibility,
-                ...(flagList.length ? { flags: { $in: flagList } } : {}),
-                ...(moderator && commentSearch.moderationStatus == 'SHADOW'
-                    ? { moderationStatus: 'SHADOW' }
+            const current: CommentSearchCriteria = {
+                // Shadow yorumlar sadece yazarına ve moderatöre görünür
+                ...(moderator ? {} : { shadowVisibility: { authorId: userId } }),
+                ...(flagList.length ? { flagsAny: flagList } : {}),
+                ...(moderator &&
+                (commentSearch.moderationStatus == 'SHADOW' ||
+                    commentSearch.moderationStatus == 'VISIBLE')
+                    ? { moderationStatus: commentSearch.moderationStatus }
                     : {}),
-                ...(moderator && commentSearch.moderationStatus == 'VISIBLE'
-                    ? { moderationStatus: { $ne: 'SHADOW' } }
-                    : {}),
-                ...(commentSearch.mainEntityName ? { mainEntityName: commentSearch.mainEntityName } : {}),
-                ...(commentSearch.mainEntityId ? { mainEntityId: commentSearch.mainEntityId } : {}),
-                ...(commentSearch.entityGroup ? { entityGroup: commentSearch.entityGroup } : {}),
-                ...(commentSearch.contentTextIn
-                    ? {
-                        textContent: this.regexSearch(
-                            commentSearch.contentTextIn,
-                        ),
-                    }
-                    : {}),
-                ...(commentSearch.childEntityId
-                    ? { childEntityId: commentSearch.childEntityId }
-                    : {}),
-                ...(commentSearch.childEntityName
-                    ? { childEntityName: commentSearch.childEntityName }
-                    : {}),
+                mainEntityName: commentSearch.mainEntityName,
+                mainEntityId: commentSearch.mainEntityId,
+                entityGroup: commentSearch.entityGroup,
+                textContains: commentSearch.contentTextIn,
+                childEntityId: commentSearch.childEntityId,
+                childEntityName: commentSearch.childEntityName,
                 // TODO: Eğer özellikle belirtilirse child yorumları da getirelim ama default olarak getirme. Kitap sahibi yorumlara bakarken childler gözden kaçıyor...
-                ...(commentSearch.childOfCommentId
-                    ? {
-                        childOfCommentId: commentSearch.childOfCommentId,
-                        isChild: true,
-                    }
-                    : { isChild: { $ne: true } }),
+                childOfCommentId: commentSearch.childOfCommentId,
             };
 
             if (userId && commentSearch.mainEntityIdByOwner) {
@@ -337,26 +289,18 @@ export class CommentService {
                     }),
                 );
                 entities.forEach((a) => {
-                    filters.push({
-                        ...currentCommentSearch,
-                        mainEntityId: a.entityId,
-                    });
+                    criteria.push({ ...current, mainEntityId: a.entityId });
                 });
             } else {
-                filters.push({
-                    ...currentCommentSearch,
-                    ...(commentSearch.mainEntityId
-                        ? { mainEntityId: commentSearch.mainEntityId }
-                        : {}),
-                });
+                criteria.push(current);
             }
         }
-        return filters;
+        return criteria;
     }
 
     async deleteComment(commentId: string, currentUser: UserAuthBackendDTO) {
         const commentWillBeDeleted =
-            await this.commentModel.findById(commentId);
+            await this.comments.findById(commentId);
         if (commentWillBeDeleted) {
             var { allow } =
                 await this.commentAbilityCheckService.checkCanDelete(
@@ -365,7 +309,7 @@ export class CommentService {
                 );
 
             if (allow) {
-                await commentWillBeDeleted.deleteOne();
+                await this.comments.deleteById(commentWillBeDeleted._id);
             } else {
                 throw new UnauthorizedException();
             }
@@ -377,7 +321,7 @@ export class CommentService {
         newCommetn: CommentEditDTO,
         currentUser: UserAuthBackendDTO,
     ): Promise<CommentDTO> {
-        const comment = await this.commentModel.findById(id);
+        const comment = await this.comments.findById(id);
         if (!comment) {
             throw new NotFoundException('comment', id);
         } else {
@@ -420,7 +364,8 @@ export class CommentService {
                 comment.textContent = newCommetn.textContent;
                 comment.editCount = 1 + comment.editCount;
                 comment.lastEditDate = new Date();
-                comment.save();
+                // Kaydı beklemeden döner (önceki davranış korunuyor).
+                void this.comments.save(comment);
                 const meta =
                     await this.commentMetaService.findOrCreateNewMeta(comment);
                 return this.commentMapper.toDto(comment, meta, currentUser);
@@ -435,7 +380,7 @@ export class CommentService {
         currentUser: UserAuthBackendDTO,
         u: 'UP' | 'DOWN',
     ): Promise<CommentDTO> {
-        const ac = await this.commentModel.findById(id);
+        const ac = await this.comments.findById(id);
         if (ac) {
             const upvoteIndex = ac.upvoteUserIds.indexOf(currentUser.id);
             const downvoteIndex = ac.downvoteUserIds.indexOf(currentUser.id);
@@ -457,7 +402,8 @@ export class CommentService {
                 ac.upvoteUserIds.push(currentUser.id);
                 ac.votesLength = ac.votesLength + 1;
             }
-            ac.save();
+            // Kaydı beklemeden döner (önceki davranış korunuyor).
+            void this.comments.save(ac);
             const meta = await this.commentMetaService.findOrCreateNewMeta(ac);
 
             return this.commentMapper.toDto(ac, meta, currentUser);
@@ -466,30 +412,15 @@ export class CommentService {
         }
     }
 
-    async commentCount(comment: CommentSearchDTO) {
-        // const meta = await this.findOrCreateNewMeta(comment);
-        // return meta.length
-
-        const commentCount = await this.commentModel.aggregate([
-            {
-                $match: this.commentFilterMatch([comment]),
-            },
-            {
-                $count: 'total',
-            },
-        ]);
-        return commentCount?.[0]?.total || 0;
-    }
-
     async clearUserCommentsAll(byUserId: string) {
-        await this.commentModel.deleteMany({ byUserId });
+        await this.comments.deleteByUserId(byUserId);
     }
 
     async checkExistCommentAbilities(
         commentId: string,
         currentUser: any,
     ): Promise<ExistCommentAbilityDTO> {
-        const comment = await this.commentModel.findById(commentId);
+        const comment = await this.comments.findById(commentId);
         if (comment) {
             const [
                 canEdit,

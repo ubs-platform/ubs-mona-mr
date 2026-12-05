@@ -1,0 +1,16 @@
+{
+    "name": "@ubs-platform/greenhat-repository",
+    "version": "1.0.0",
+    "description": "Persistence contracts for the greenhat service; implemented by greenhat-entity-* libraries.",
+    "repository": {
+        "url": "https://github.com/ubs-platform/ubs-mona-mr"
+    },
+    "homepage": "https://github.com/ubs-platform/ubs-mona-mr",
+    "iksir": {
+        "type": "LIBRARY",
+        "libraryMode": "PEER",
+        "buildSubFolder": ""
+    },
+    "author": "",
+    "license": "ISC"
+}
