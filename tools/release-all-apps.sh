@@ -1,7 +1,5 @@
 #!/usr/bin/env bash
+# Releases every app listed by tools/releasable-apps.sh in one bake run.
 set -euo pipefail
 
-for APP_DIR in apps/*/; do
-    APP=$(basename "$APP_DIR")
-    $(dirname ${BASH_SOURCE[0]})/release-app.sh "$APP"
-done
+exec "$(dirname "${BASH_SOURCE[0]}")/release-apps.sh"
