@@ -1,6 +1,6 @@
 services:
   engine5:
-    image: hcangunduz/engine5:0.0.11-alpha
+    image: hcangunduz/engine5:0.0.19-alpha
     ports:
       - 3535:3535
     environment:
