@@ -36,4 +36,6 @@ Release scripts create a temporary ignored `package.docker.json`, stripping vers
 
 ## Versions
 
+Mongoose 9 uses MongoDB driver 7, which refuses servers older than MongoDB 4.4. Upgrade any Mongo server still on 4.2 before deploying images built with it; local compose files use `mongo:4.4`, the one-step upgrade from 4.2 data.
+
 `tools/update-versions.sh` updates only `ENGINE5_VERSION` because this repository produces the `@ubs-platform` packages. When modifying dependencies, use exact package names collected from the relevant repository's `libs/*/package.json`, not a scope-wide match. Image tag suffix behavior is controlled by root `package.json` `iksir.childrenVersionTag`.

@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { FilterQuery, HydratedDocument, Model } from 'mongoose';
+import { QueryFilter, HydratedDocument, Model } from 'mongoose';
 import type {
     IEntityOwnershipModel,
     IEntityOwnershipRepository,
@@ -36,8 +36,8 @@ export class MongoEntityOwnershipRepository implements IEntityOwnershipRepositor
     ) {}
 
     /** The Mongo filter for an ownership query. Public for tests. */
-    buildFilter(q: OwnershipQuery): FilterQuery<EntityOwnership> {
-        const filter: FilterQuery<EntityOwnership> = {};
+    buildFilter(q: OwnershipQuery): QueryFilter<EntityOwnership> {
+        const filter: QueryFilter<EntityOwnership> = {};
         if (q.entityGroup) filter.entityGroup = q.entityGroup;
         if (q.entityName) filter.entityName = q.entityName;
         if (q.entityId) filter.entityId = String(q.entityId);

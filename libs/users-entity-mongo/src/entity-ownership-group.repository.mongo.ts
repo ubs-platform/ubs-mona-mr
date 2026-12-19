@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { FilterQuery, HydratedDocument, isValidObjectId, Model } from 'mongoose';
+import { QueryFilter, HydratedDocument, isValidObjectId, Model } from 'mongoose';
 import { MongooseSearchUtil } from '@ubs-platform/crud-base';
 import {
     UniqueConstraintError,
@@ -99,8 +99,8 @@ export class MongoEntityOwnershipGroupRepository implements IEntityOwnershipGrou
     }
 
     /** The Mongo filter for a group search. Public for tests. */
-    searchFilter(c: GroupSearchCriteria): FilterQuery<EntityOwnershipGroup> {
-        const s: FilterQuery<EntityOwnershipGroup> = {};
+    searchFilter(c: GroupSearchCriteria): QueryFilter<EntityOwnershipGroup> {
+        const s: QueryFilter<EntityOwnershipGroup> = {};
         if (c.descriptionContains) {
             s.description = { $regex: containsIgnoreCase(c.descriptionContains) };
         }

@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { FilterQuery, Model } from 'mongoose';
+import { QueryFilter, Model } from 'mongoose';
 import type { IPwResetRequestRepository } from '@ubs-platform/users-repository';
 import { PwResetRequest } from './pw-reset-request.schema';
 
@@ -29,7 +29,7 @@ export class MongoPwResetRequestRepository implements IPwResetRequestRepository 
     }
 
     async deleteExpiredOrForUser(now: Date, userId?: string) {
-        const conditions: FilterQuery<PwResetRequest>[] = [
+        const conditions: QueryFilter<PwResetRequest>[] = [
             { expireAfter: { $lt: now } },
         ];
         if (userId) {

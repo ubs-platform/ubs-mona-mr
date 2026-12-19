@@ -165,7 +165,7 @@ export class IpBlockerService implements OnModuleInit {
           lastSeenAt: now,
         },
       },
-      { upsert: true, new: true, setDefaultsOnInsert: true },
+      { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true },
     );
 
     return {

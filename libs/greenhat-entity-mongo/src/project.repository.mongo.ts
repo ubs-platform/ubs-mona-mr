@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { FilterQuery, Model } from 'mongoose';
+import { QueryFilter, Model, Types } from 'mongoose';
 import { MongoRepositoryWrap } from '@ubs-platform/crud-base';
 import { GreenhatProjectSearchDTO } from '@ubs-platform/greenhat-common';
 import type {
@@ -28,8 +28,8 @@ export class MongoDocProjectRepository
     async searchQuery(
         s?: Partial<GreenhatProjectSearchDTO>,
         restrictToIds?: string[],
-    ): Promise<FilterQuery<DocProject>> {
-        const where: FilterQuery<DocProject> = {};
+    ): Promise<QueryFilter<DocProject>> {
+        const where: QueryFilter<DocProject> = {};
 
         if (s?._id) {
             where._id = s._id;
@@ -61,7 +61,11 @@ export class MongoDocProjectRepository
     }
 
     async findActive(id: GreenhatId | string) {
-        return this.m.findOne({ _id: id, deactivated: false }).exec();
+        const filter: QueryFilter<DocProject> = {
+            _id: id as Types.ObjectId,
+            deactivated: false,
+        };
+        return this.m.findOne(filter).exec();
     }
 
     async softDelete(id: string, updatedBy?: string) {

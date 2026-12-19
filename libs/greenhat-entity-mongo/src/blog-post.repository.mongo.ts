@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { FilterQuery, isValidObjectId, Model } from 'mongoose';
+import { QueryFilter, isValidObjectId, Model } from 'mongoose';
 import { UniqueConstraintError } from '@ubs-platform/greenhat-repository';
 import type {
     GreenhatPage,
@@ -30,7 +30,7 @@ export class MongoDocBlogPostRepository implements IDocBlogPostRepository {
     }
 
     async findActiveBySlug(slug: string, excludeId?: string) {
-        const filter: FilterQuery<DocBlogPost> = { slug, deactivated: false };
+        const filter: QueryFilter<DocBlogPost> = { slug, deactivated: false };
         if (excludeId) {
             filter._id = { $ne: excludeId };
         }
@@ -48,7 +48,7 @@ export class MongoDocBlogPostRepository implements IDocBlogPostRepository {
         page: number,
         size: number,
     ) {
-        const filter: FilterQuery<DocBlogPost> = { deactivated: false };
+        const filter: QueryFilter<DocBlogPost> = { deactivated: false };
         if (status) {
             filter.status = status;
         }
@@ -76,7 +76,7 @@ export class MongoDocBlogPostRepository implements IDocBlogPostRepository {
     }
 
     private async page(
-        filter: FilterQuery<DocBlogPost>,
+        filter: QueryFilter<DocBlogPost>,
         sort: Record<string, 1 | -1>,
         page: number,
         size: number,

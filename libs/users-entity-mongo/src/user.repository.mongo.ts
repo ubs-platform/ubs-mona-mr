@@ -81,7 +81,11 @@ export class MongoUserRepository implements IUserRepository {
 
     async incrementTokenVersion(id: any) {
         const u = await this.model
-            .findByIdAndUpdate(id, { $inc: { tokenVersion: 1 } }, { new: true })
+            .findByIdAndUpdate(
+                id,
+                { $inc: { tokenVersion: 1 } },
+                { returnDocument: 'after' },
+            )
             .exec();
         return u ? u.tokenVersion : null;
     }

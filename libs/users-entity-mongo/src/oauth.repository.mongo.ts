@@ -78,7 +78,7 @@ export class MongoOAuthLoginSessionRepository
                     expireAfter: { $gt: now },
                 },
                 { $inc: { linkAttempts: 1 } },
-                { new: true },
+                { returnDocument: 'after' },
             )
             .exec();
     }

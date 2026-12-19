@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { FilterQuery, Model } from 'mongoose';
+import { QueryFilter, Model, Types } from 'mongoose';
 import type {
     GreenhatId,
     IDocArticleModel,
@@ -9,6 +9,10 @@ import type {
 import { DocArticle, DocArticleDoc } from './entities';
 
 type Id = GreenhatId | string;
+
+// Passes the id through unchanged; only satisfies Mongoose 9's stricter filter types.
+// Do not stringify: these schema paths are Mixed (see entities.ts), so Mongoose does not cast them.
+const asQueryId = (id: Id) => id as Types.ObjectId;
 
 @Injectable()
 export class MongoDocArticleRepository implements IDocArticleRepository {
@@ -22,9 +26,9 @@ export class MongoDocArticleRepository implements IDocArticleRepository {
     }
 
     async findActive(id: Id, projectId?: Id) {
-        const filter: FilterQuery<DocArticle> = { _id: id, deactivated: false };
+        const filter: QueryFilter<DocArticle> = { _id: asQueryId(id), deactivated: false };
         if (projectId !== undefined) {
-            filter.projectId = projectId;
+            filter.projectId = asQueryId(projectId);
         }
         return this.model.findOne(filter).exec();
     }
@@ -34,48 +38,59 @@ export class MongoDocArticleRepository implements IDocArticleRepository {
         nameLower: string,
         excludeId?: Id,
     ) {
-        const filter: FilterQuery<DocArticle> = {
-            projectId,
+        const filter: QueryFilter<DocArticle> = {
+            projectId: asQueryId(projectId),
             nameLower,
             deactivated: false,
         };
         if (excludeId !== undefined) {
-            filter._id = { $ne: excludeId };
+            filter._id = { $ne: asQueryId(excludeId) };
         }
         return this.model.findOne(filter).exec();
     }
 
     async listChildren(projectId: Id, parentId: Id | null) {
+        const filter: QueryFilter<DocArticle> = {
+            projectId: asQueryId(projectId),
+            deactivated: false,
+            parentId: parentId === null ? null : asQueryId(parentId),
+        };
         return this.model
-            .find({ projectId, deactivated: false, parentId })
+            .find(filter)
             .sort({ name: 1, _id: 1 })
             .exec();
     }
 
     async countActiveChildren(projectId: Id, rootId: Id) {
-        return this.model
-            .countDocuments({ projectId, deactivated: false, parentId: rootId })
-            .exec();
+        const filter: QueryFilter<DocArticle> = {
+            projectId: asQueryId(projectId),
+            deactivated: false,
+            parentId: asQueryId(rootId),
+        };
+        return this.model.countDocuments(filter).exec();
     }
 
     async countActiveDescendants(projectId: Id, rootId: Id) {
-        return this.model
-            .countDocuments({
-                projectId,
-                deactivated: false,
-                ancestors: rootId,
-            })
-            .exec();
+        const filter: QueryFilter<DocArticle> = {
+            projectId: asQueryId(projectId),
+            deactivated: false,
+            ancestors: asQueryId(rootId),
+        };
+        return this.model.countDocuments(filter).exec();
     }
 
     async deactivateSubtree(projectId: Id, rootId: Id, updatedBy: string) {
+        const filter: QueryFilter<DocArticle> = {
+            projectId: asQueryId(projectId),
+            deactivated: false,
+            $or: [
+                { _id: asQueryId(rootId) },
+                { ancestors: asQueryId(rootId) },
+            ],
+        };
         const res = await this.model
             .updateMany(
-                {
-                    projectId,
-                    deactivated: false,
-                    $or: [{ _id: rootId }, { ancestors: rootId }],
-                },
+                filter,
                 { $set: { deactivated: true, updatedBy } },
             )
             .exec();

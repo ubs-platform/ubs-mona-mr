@@ -1,5 +1,5 @@
 import { SearchRequest, SearchResult } from '@ubs-platform/crud-base-common';
-import { FilterQuery } from 'mongoose';
+import { QueryFilter } from 'mongoose';
 import { BaseCrudKlass } from './base-crud-klass';
 import { UserAuthBackendDTO } from '@ubs-platform/users-common';
 import { IRepositoryWrap } from './repository-wrap';
@@ -39,7 +39,7 @@ export abstract class BaseCrudService<
     abstract searchParams(
         s?: Partial<SEARCH>,
         u?: UserAuthBackendDTO,
-    ): Promise<FilterQuery<MODEL>>;
+    ): Promise<QueryFilter<MODEL>>;
 
     async convertAndReturnTheList(list: MODEL[], user?: UserAuthBackendDTO) {
         const outputList: OUTPUT[] = [];

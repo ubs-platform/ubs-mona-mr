@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { FilterQuery, Model } from 'mongoose';
+import { QueryFilter, Model } from 'mongoose';
 import { MongoRepositoryWrap } from '@ubs-platform/crud-base';
 import { EmailTemplateSearch } from '@ubs-platform/notify-common';
 import type { IEmailTemplateRepository } from '@ubs-platform/notify-repository';
@@ -21,8 +21,8 @@ export class MongoEmailTemplateRepository
 
     async searchQuery(
         s?: Partial<EmailTemplateSearch>,
-    ): Promise<FilterQuery<EmailTemplate>> {
-        const searchQueries: FilterQuery<EmailTemplate> = {};
+    ): Promise<QueryFilter<EmailTemplate>> {
+        const searchQueries: QueryFilter<EmailTemplate> = {};
         if (s) {
             if (s.htmlContentContains != null) {
                 searchQueries.htmlContent = {

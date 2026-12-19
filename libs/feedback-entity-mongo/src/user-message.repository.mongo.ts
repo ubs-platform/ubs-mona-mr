@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { FilterQuery, Model } from 'mongoose';
+import { QueryFilter, Model } from 'mongoose';
 import { MongoRepositoryWrap } from '@ubs-platform/crud-base';
 import { IUserMessageSearch } from '@ubs-platform/feedback-common';
 import type { IUserMessageRepository } from '@ubs-platform/feedback-repository';
@@ -32,8 +32,8 @@ export class MongoUserMessageRepository
 
     async searchQuery(
         s?: Partial<IUserMessageSearch>,
-    ): Promise<FilterQuery<UserMessage>> {
-        const c = {} as FilterQuery<UserMessage>;
+    ): Promise<QueryFilter<UserMessage>> {
+        const c = {} as QueryFilter<UserMessage>;
         if (!s) {
             return c;
         }

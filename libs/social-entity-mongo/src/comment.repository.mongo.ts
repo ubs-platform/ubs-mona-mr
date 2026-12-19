@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { FilterQuery, HydratedDocument, Model, Types } from 'mongoose';
+import { QueryFilter, HydratedDocument, Model, Types } from 'mongoose';
 import { MongooseSearchUtil } from '@ubs-platform/crud-base';
 import type {
     CommentModerationCriteria,
@@ -72,12 +72,15 @@ export class MongoSocialCommentRepository implements ISocialCommentRepository {
         criteria: CommentModerationCriteria,
         request: CommentPageRequest,
     ) {
-        const match: FilterQuery<SocialComment> = {
+        const match: QueryFilter<SocialComment> = {
             ...(criteria.flagsAny?.length
                 ? { flags: { $in: criteria.flagsAny } }
                 : {}),
             ...(criteria.moderationStatus
-                ? { moderationStatus: criteria.moderationStatus }
+                ? {
+                      moderationStatus:
+                          criteria.moderationStatus as SocialComment['moderationStatus'],
+                  }
                 : {}),
             ...(criteria.entityGroup
                 ? { entityGroup: criteria.entityGroup }
@@ -100,7 +103,7 @@ export class MongoSocialCommentRepository implements ISocialCommentRepository {
         );
     }
 
-    private toFilter(c: CommentSearchCriteria): FilterQuery<SocialComment> {
+    private toFilter(c: CommentSearchCriteria): QueryFilter<SocialComment> {
         return {
             ...(c.shadowVisibility
                 ? {

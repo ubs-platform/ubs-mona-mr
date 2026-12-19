@@ -30,7 +30,7 @@ export class MongoCommentFilterPatternRepository implements ICommentFilterPatter
 
     async update(id: string, fields: ICommentFilterPatternFields) {
         const doc = await this.model.findByIdAndUpdate(id, fields, {
-            new: true,
+            returnDocument: 'after',
         });
         return doc ? toModel(doc.toObject()) : null;
     }

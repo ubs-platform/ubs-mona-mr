@@ -116,7 +116,7 @@ services:
       - REQUIRE_AUTH=false
       
   my-mongodb:
-    image: mongo:4.2.3-bionic
+    image: mongo:4.4
     container_name: my-mongodb
     ports:
       - 27017:27017
