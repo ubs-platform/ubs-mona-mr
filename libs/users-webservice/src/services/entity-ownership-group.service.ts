@@ -500,6 +500,25 @@ export class EntityOwnershipGroupService {
             return;
         }
 
+        if (userInvited.kind === 'SERVICE') {
+            // Nobody can accept on behalf of a service account, so it joins
+            // directly; the group side has already authorised this.
+            const serviceUserId = String(userInvited.id);
+            await this.addUserCapability(String(group._id), {
+                userId: serviceUserId,
+                userFullName: userInvited.name,
+                entityCapabilities: this.eogCapabilitiesToEntity(
+                    userCapability.entityCapabilities,
+                ),
+                groupCapabilities: userCapability.capabilities,
+            });
+            await this.eoRepository.removeUserFromGroupOwnerships(
+                String(group._id),
+                serviceUserId,
+            );
+            return;
+        }
+
         let existingInvite = await this.invitationRepository.findForGroupAndInvitedUser(
             groupId,
             userInvited.id,

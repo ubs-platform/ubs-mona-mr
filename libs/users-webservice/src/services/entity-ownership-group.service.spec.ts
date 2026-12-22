@@ -46,6 +46,25 @@ describe('EntityOwnershipGroupService', () => {
         initialUserEntityCapabilities: [],
     };
 
+    it('adds an invited service account directly, without invitation or mail', async () => {
+        const group = { _id: 'g1', name: 'Platform', userCapabilities: [] as any[] };
+        eogRepository.findById.mockResolvedValue(group);
+        userServiceLocal.findUserByLogin.mockResolvedValue({ id: 'svc1', kind: 'SERVICE', name: 'Bot' });
+        userServiceLocal.findById.mockResolvedValue({ name: 'Bot', surname: '' });
+        eoRepository.removeUserFromGroupOwnerships = jest.fn();
+
+        await service.addUserCapabilityInvite(
+            'g1',
+            { userLogin: 'svc-bot', entityCapabilities: [], capabilities: [Capability.VIEW] },
+            { id: 'owner', roles: [] } as any,
+        );
+
+        expect(group.userCapabilities).toEqual([
+            expect.objectContaining({ userId: 'svc1', groupCapabilities: [Capability.VIEW] }),
+        ]);
+        expect(eogRepository.save).toHaveBeenCalledWith(group);
+    });
+
     it('reuses a group after a lost response and rejects changed retry input', async () => {
         let stored: object | null = null;
         eogRepository.findByCreationKey.mockImplementation(async () => stored);

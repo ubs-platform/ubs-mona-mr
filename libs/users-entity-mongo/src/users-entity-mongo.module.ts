@@ -9,7 +9,10 @@ import { EntityOwnershipGroup, EntityOwnershipGroupSchema } from './entity-owner
 import { EntityOwnershipGroupInvitation, EntityOwnershipGroupInvitationSchema } from './entity-ownership-group-invitation.schema';
 import { UserOAuthLink, UserOAuthLinkSchema } from './user-oauth-link.schema';
 import { OAuthLoginSession, OAuthLoginSessionSchema } from './oauth-login-session.schema';
+import { ApiKey, ApiKeySchema } from './api-key.schema';
+import { MongoApiKeyRepository } from './api-key.repository.mongo';
 import {
+  API_KEY_REPOSITORY,
   EMAIL_CHANGE_REQUEST_REPOSITORY,
   OAUTH_LOGIN_SESSION_REPOSITORY,
   PW_RESET_REQUEST_REPOSITORY,
@@ -35,6 +38,7 @@ import {
 } from './oauth.repository.mongo';
 
 const REPOSITORIES = [
+  { provide: API_KEY_REPOSITORY, useClass: MongoApiKeyRepository },
   { provide: USER_REPOSITORY, useClass: MongoUserRepository },
   { provide: USER_CANDIDATE_REPOSITORY, useClass: MongoUserCandidateRepository },
   { provide: EMAIL_CHANGE_REQUEST_REPOSITORY, useClass: MongoEmailChangeRequestRepository },
@@ -60,6 +64,7 @@ const REPOSITORIES = [
       { name: EntityOwnershipGroup.name, schema: EntityOwnershipGroupSchema },
       { name: EntityOwnershipGroupInvitation.name, schema: EntityOwnershipGroupInvitationSchema },
       { name: UserOAuthLink.name, schema: UserOAuthLinkSchema },
+      { name: ApiKey.name, schema: ApiKeySchema },
       { name: OAuthLoginSession.name, schema: OAuthLoginSessionSchema },
     ]),
   ],

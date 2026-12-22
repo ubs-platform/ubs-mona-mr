@@ -1,4 +1,5 @@
 import {
+    BadRequestException,
     Inject,
     Injectable,
     NotFoundException,
@@ -314,6 +315,10 @@ export class UserService {
         }
         const user = await this.users.findById(data._id);
         if (user) {
+            if (user.kind === 'SERVICE') {
+                // Must not get a password or roles; see ServiceAccountService.
+                throw new BadRequestException('service-account-not-editable');
+            }
             const revoke =
                 (!user.suspended && !!data.suspended) || !!data.password;
             await UserMapper.userFullFromUser(user, data);

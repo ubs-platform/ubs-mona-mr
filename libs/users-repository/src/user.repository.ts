@@ -13,13 +13,17 @@ export interface IUserRepository {
     findById(id: any): Promise<IUserModel | null>;
     count(): Promise<number>;
 
+    findServiceAccounts(): Promise<IUserModel[]>;
+    /** The SERVICE user with this id; null for a human or a malformed id. */
+    findServiceAccount(id: any): Promise<IUserModel | null>;
+
     /** Users whose username or e-mail matches. */
     findByUsernameOrEmail(
         username: string,
         email: string,
     ): Promise<IUserModel[]>;
 
-    /** The user whose username or e-mail equals `login`. */
+    /** The human user whose username or e-mail equals `login`; for signing in. */
     findOneByLogin(login: string): Promise<IUserModel | null>;
 
     findByEmailExcludingId(email: string, excludeId: any): Promise<IUserModel[]>;

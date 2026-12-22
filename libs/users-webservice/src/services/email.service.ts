@@ -18,6 +18,9 @@ export class EmailService {
         messageTemplateName: string,
         otherVariables: {},
     ) {
+        if (user.kind === 'SERVICE') {
+            return; // service accounts have no mailbox
+        }
         this.eventClient.emit('email-reset', {
             to: user.primaryEmail,
             language: user.localeCode,

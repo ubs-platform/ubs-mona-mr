@@ -5,6 +5,8 @@ export * from './email-change-request.repository';
 export * from './pw-reset-request.repository';
 export * from './oauth.models';
 export * from './oauth.repository';
+export * from './api-key.models';
+export * from './api-key.repository';
 export * from './errors';
 export * from './ownership.models';
 export * from './entity-ownership.repository';

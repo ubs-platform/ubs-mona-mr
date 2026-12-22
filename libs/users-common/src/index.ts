@@ -15,3 +15,4 @@ export * from "./entity-ownership-group";
 export * from './capability';
 export * from './oauth.dto';
 export * from './token-version';
+export * from './api-key';

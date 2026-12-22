@@ -1,9 +1,13 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+import type { UserKind } from '@ubs-platform/users-common';
 import type { IUserModel } from '@ubs-platform/users-repository';
 
 @Schema()
 export class User implements IUserModel {
     _id?: any;
+
+    @Prop({ type: String, enum: ['HUMAN', 'SERVICE'], default: 'HUMAN' })
+    kind?: UserKind;
 
     @Prop({
         unique: true,
@@ -27,7 +31,10 @@ export class User implements IUserModel {
     name!: string;
 
     @Prop({
-        required: true,
+        type: String,
+        required: function (this: User) {
+            return this.kind !== 'SERVICE';
+        },
     })
     surname!: string;
 

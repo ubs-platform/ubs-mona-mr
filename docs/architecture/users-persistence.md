@@ -15,6 +15,7 @@
 | `USER_CANDIDATE_REPOSITORY` | Unactivated registrations |
 | `EMAIL_CHANGE_REQUEST_REPOSITORY`, `PW_RESET_REQUEST_REPOSITORY` | Expiring requests |
 | `USER_OAUTH_LINK_REPOSITORY`, `OAUTH_LOGIN_SESSION_REPOSITORY` | See `oauth-login.md` |
+| `API_KEY_REPOSITORY` | API keys of service accounts, see `api-keys.md` |
 | `ENTITY_OWNERSHIP_REPOSITORY` | Entity ownerships and direct user capabilities |
 | `ENTITY_OWNERSHIP_GROUP_REPOSITORY`, `ENTITY_OWNERSHIP_GROUP_INVITATION_REPOSITORY` | Ownership groups (teams), members and invitations |
 

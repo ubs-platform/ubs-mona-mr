@@ -28,6 +28,8 @@ import { JwtLocalStrategy } from './strategies/jwt-local-strategy';
 import { EntityOwnershipMapper } from './mapper/entity-ownership.mapper';
 import { EntityOwnershipGroupMapper } from './mapper/entity-ownership-group.mapper';
 import { EogAssertions } from './util/eog-assertions';
+import { ServiceAccountAdminController } from './web/service-account-admin.controller';
+import { ServiceAccountService } from './services/service-account.service';
 import { OAuthController } from './web/oauth.controller';
 import { OAuthService } from './services/oauth.service';
 import { OAuthProviderRegistry } from './oauth/oauth-provider-registry';
@@ -45,6 +47,7 @@ import { OAuthProviderRegistry } from './oauth/oauth-provider-registry';
     AuthController,
     OAuthController,
     UserAdminController,
+    ServiceAccountAdminController,
     ResetPasswordController,
     EntityOwnershipController,
     UserMicroserviceController,
@@ -69,6 +72,7 @@ import { OAuthProviderRegistry } from './oauth/oauth-provider-registry';
     EntityOwnershipGroupMapper,
     EogAssertions,
     OAuthService,
+    ServiceAccountService,
     OAuthProviderRegistry,
   ],
   exports: [UserService, UserCommonService, AuthService, EntityOwnershipService, EntityOwnershipGroupService],

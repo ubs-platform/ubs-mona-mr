@@ -8,6 +8,8 @@ export * from './entity-ownership-group-invitation.schema';
 export * from './entity-ownership-group-entity-capability';
 export * from './user-oauth-link.schema';
 export * from './oauth-login-session.schema';
+export * from './api-key.schema';
+export * from './api-key.repository.mongo';
 export * from './users-entity-mongo.module';
 export * from './user.repository.mongo';
 export * from './user-candidate.repository.mongo';

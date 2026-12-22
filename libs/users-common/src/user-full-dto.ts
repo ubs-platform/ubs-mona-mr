@@ -1,5 +1,10 @@
+import type { UserKind } from './user-dto';
+
 export class UserFullDto {
   _id?: any;
+
+  /** Read-only; absent means HUMAN. */
+  kind?: UserKind;
 
   username: string;
 

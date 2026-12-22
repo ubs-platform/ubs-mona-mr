@@ -33,6 +33,15 @@ export class MongoUserRepository implements IUserRepository {
         return this.model.findById(id).exec();
     }
 
+    async findServiceAccounts() {
+        return this.model.find({ kind: 'SERVICE' }).sort({ name: 1 }).exec();
+    }
+
+    async findServiceAccount(id: any) {
+        if (!isValidObjectId(id)) return null;
+        return this.model.findOne({ _id: id, kind: 'SERVICE' }).exec();
+    }
+
     async count() {
         return this.model.countDocuments().exec();
     }
@@ -46,9 +55,8 @@ export class MongoUserRepository implements IUserRepository {
     async findOneByLogin(login: string) {
         return this.model
             .findOne({
-                $and: [
-                    { $or: [{ username: login }, { primaryEmail: login }] },
-                ],
+                kind: { $ne: 'SERVICE' },
+                $or: [{ username: login }, { primaryEmail: login }],
             })
             .exec();
     }

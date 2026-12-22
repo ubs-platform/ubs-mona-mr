@@ -9,6 +9,7 @@ import { UserService, userAuthCacheKey } from '../services/user.service';
 import {
     UserAuthBackendDTO,
 } from '@ubs-platform/users-common';
+import { ServiceAccountService } from '../services/service-account.service';
 import { CacheManagerService } from '@ubs-platform/cache-manager';
 
 @Controller()
@@ -17,6 +18,7 @@ export class UserMicroserviceController {
     constructor(
         private userService: UserService,
         private cacheman: CacheManagerService,
+        private serviceAccounts: ServiceAccountService,
     ) {
 
     }
@@ -39,6 +41,14 @@ export class UserMicroserviceController {
             throw new HttpException('User not found', HttpStatus.NOT_FOUND);
         }
         return u;
+    }
+
+    /** Wrapped so that a rejected key is an answer rather than an empty reply. */
+    @MessagePattern('user-by-api-key-hash')
+    async findUserAuthFromApiKeyHash(
+        keyHash: string,
+    ): Promise<{ user: UserAuthBackendDTO | null }> {
+        return { user: await this.serviceAccounts.verifyKeyHash(keyHash) };
     }
 
     @MessagePattern('user-by-login')

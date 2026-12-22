@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { ClientsModule, Transport } from '@nestjs/microservices';
 import { BackendJwtUtilsExportModule } from './backend-jwt-utils-exports.module';
 import { JwtStrategy } from './strategies/jwt.strategy';
+import { ApiKeyStrategy } from './strategies/api-key.strategy';
 import { UserService } from './service/user.service';
 import { EntityOwnershipService } from './service/entity-ownership.service';
 import { EntityOwnershipGroupClientService } from './service/entity-ownership-group-client.service';
@@ -14,7 +15,7 @@ export const INTERNAL_COMMUNICATION = {
 
 @Module({
     controllers: [],
-    providers: [JwtStrategy, UserService, EntityOwnershipService, EntityOwnershipGroupClientService],
+    providers: [JwtStrategy, ApiKeyStrategy, UserService, EntityOwnershipService, EntityOwnershipGroupClientService],
     exports: [UserService, EntityOwnershipService, EntityOwnershipGroupClientService],
     imports: [
         ...BackendJwtUtilsExportModule,

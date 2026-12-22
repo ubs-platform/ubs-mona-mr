@@ -1,3 +1,5 @@
+import type { UserKind } from '@ubs-platform/users-common';
+
 /** Fields shared by users and registration candidates. */
 interface IUserProfileFields {
     username: string;
@@ -23,6 +25,8 @@ interface IUserProfileFields {
 export interface IUserModel extends IUserProfileFields {
     /** Database id; stringify before exposing it. */
     _id?: any;
+    /** Absent on users saved before the field existed: HUMAN. */
+    kind?: UserKind;
     activationExpireDate?: Date | null;
     /**
      * Session generation. Tokens carry it as the `tv` claim and are rejected

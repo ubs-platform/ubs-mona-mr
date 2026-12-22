@@ -39,7 +39,7 @@ export class PasswordResetService {
         });
         // Removes expired requests and older requests of this user.
         await this.requests.deleteExpiredOrForUser(new Date(), u?.id);
-        if (u) {
+        if (u && u.kind !== 'SERVICE') {
             const exp = new Date();
             exp.setMinutes(exp.getMinutes() + EXPIRE_AFTER);
             const ech = await this.requests.create(u.id, exp);

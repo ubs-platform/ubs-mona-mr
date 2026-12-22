@@ -31,6 +31,7 @@ import {
 } from '@nestjs/microservices';
 import { lastValueFrom } from 'rxjs';
 import {
+    ApiKeyAccess,
     JwtAuthGuard,
     CurrentUser,
     UserIntercept,
@@ -143,7 +144,7 @@ export class ImageFileController {
     @Put('/:type/:objectId')
     // @UseInterceptors(FileInterceptor('file'))
     @UseInterceptors(FileInterceptor('file'))
-    @UseGuards(JwtAuthGuard)
+    @ApiKeyAccess('file.{type}:write')
     async uploadFile(
         @UploadedFile()
         file,
@@ -156,7 +157,7 @@ export class ImageFileController {
 
     @Put('/:type')
     @UseInterceptors(FileInterceptor('file'))
-    @UseGuards(JwtAuthGuard)
+    @ApiKeyAccess('file.{type}:write')
     async uploadFileOnlyType(
         @UploadedFile()
         file,

@@ -153,6 +153,7 @@ export class UserMapper {
             webSites: data.webSites,
             localeCode: data.localeCode,
             _id: data._id,
+            kind: data.kind ?? 'HUMAN',
         };
     }
 
@@ -167,6 +168,7 @@ export class UserMapper {
             suspended: ub.suspended,
             localeCode: ub.localeCode,
             suspendReason: ub.suspendReason,
+            kind: ub.kind ?? 'HUMAN',
         } as UserDTO;
     }
 
@@ -183,6 +185,7 @@ export class UserMapper {
             localeCode: ub.localeCode,
             suspendReason: ub.suspendReason,
             tokenVersion: ub.tokenVersion ?? 0,
+            kind: ub.kind ?? 'HUMAN',
         } as UserAuthBackendDTO;
     }
 
