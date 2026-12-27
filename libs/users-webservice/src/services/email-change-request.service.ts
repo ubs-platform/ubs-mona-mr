@@ -42,12 +42,17 @@ export class EmailChangeRequestService {
 
         ech.expireAfter = exp;
         ech = await this.requests.save(ech);
-        await this.sendMail(userId, newEmail, code);
+        await this.sendMail(userId, newEmail, code, exp);
 
         return { approveId: String(ech._id) };
     }
 
-    private async sendMail(userId: string, newEmail: string, code: string) {
+    private async sendMail(
+        userId: string,
+        newEmail: string,
+        code: string,
+        expiresAt: Date,
+    ) {
         const u = await this.userService.findById(userId);
 
         await this.emailService.sendEmail(
@@ -55,6 +60,7 @@ export class EmailChangeRequestService {
             'ubs-user-email-change-title',
             'ubs-user-email-change',
             { code },
+            expiresAt,
         );
     }
 

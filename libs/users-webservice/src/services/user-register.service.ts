@@ -54,6 +54,7 @@ export class UserRegisterService {
             {
                 link,
             },
+            u.expireDate ?? undefined,
         );
     }
 

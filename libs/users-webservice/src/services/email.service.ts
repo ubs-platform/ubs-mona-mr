@@ -17,15 +17,19 @@ export class EmailService {
         subjectGlobalVariable: string,
         messageTemplateName: string,
         otherVariables: {},
+        expiresAt?: Date,
     ) {
         if (user.kind === 'SERVICE') {
             return; // service accounts have no mailbox
         }
-        this.eventClient.emit('email-reset', {
+        // Mails with a limited lifetime use their own subject so AES can bound their retries.
+        const pattern = expiresAt ? 'email-expiring' : 'email-reset';
+        this.eventClient.emit(pattern, {
             to: user.primaryEmail,
             language: user.localeCode,
             subject: `{{global:${subjectGlobalVariable}}}`,
             templateName: messageTemplateName,
+            expiresAt: expiresAt?.toISOString(),
             specialVariables: {
                 ...otherVariables,
                 userfirstname: user.name,

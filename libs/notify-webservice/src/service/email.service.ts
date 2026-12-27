@@ -15,6 +15,11 @@ export class EmailService {
     ) {}
 
     public async sendWithTemplate(em: EmailDto) {
+        // Retried events may arrive after the link or code in the mail has expired.
+        if (em.expiresAt && new Date(em.expiresAt) <= new Date()) {
+            console.warn('Expired mail skipped: ' + em.templateName);
+            return;
+        }
         const templates = await this.templateService.fetchAll({
             nameContains: em.templateName,
         });

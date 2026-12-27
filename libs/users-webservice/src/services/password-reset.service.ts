@@ -44,7 +44,7 @@ export class PasswordResetService {
             exp.setMinutes(exp.getMinutes() + EXPIRE_AFTER);
             const ech = await this.requests.create(u.id, exp);
             // return { approveId: ech.id };
-            this.sendChangePwLink(u, origin!, ech._id);
+            this.sendChangePwLink(u, origin!, ech._id, exp);
         }
     }
 
@@ -59,11 +59,22 @@ export class PasswordResetService {
         }
     }
 
-    private sendChangePwLink(u: UserDTO, origin: string, echId: string) {
-        this.emailService.sendEmail(u, 'password-reset-short', 'ubs-pwreset', {
-            link:
-                origin +
-                process.env['U_USERS_PW_RESET_URL']?.replace(':id', echId),
-        });
+    private sendChangePwLink(
+        u: UserDTO,
+        origin: string,
+        echId: string,
+        expiresAt: Date,
+    ) {
+        this.emailService.sendEmail(
+            u,
+            'password-reset-short',
+            'ubs-pwreset',
+            {
+                link:
+                    origin +
+                    process.env['U_USERS_PW_RESET_URL']?.replace(':id', echId),
+            },
+            expiresAt,
+        );
     }
 }

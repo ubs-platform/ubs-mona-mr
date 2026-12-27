@@ -19,4 +19,9 @@ export class EmailController {
         console.info('Send mail request to ' + mail.to);
         await this.s.sendWithTemplate(mail);
     }
+
+    @LegacyEventPattern('email-expiring')
+    public async sendExpiringMailBg(@Payload() mail: EmailDto) {
+        await this.sendMailBg(mail);
+    }
 }
