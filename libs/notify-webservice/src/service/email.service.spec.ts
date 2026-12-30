@@ -38,6 +38,21 @@ describe('EmailService', () => {
         expect(sendMail).toHaveBeenCalledTimes(calls);
     });
 
+    it('prefers the template with exactly the requested name', async () => {
+        service = new EmailService(
+            { sendMail } as any,
+            { globalVariableApply: async ({ text }: any) => text } as any,
+            {
+                fetchAll: async () => [
+                    { name: 't-changed', htmlContent: 'wrong' },
+                    { name: 't', htmlContent: 'right' },
+                ],
+            } as any,
+        );
+        await service.sendWithTemplate(mail);
+        expect(sendMail.mock.calls[0][0].html).toBe('right');
+    });
+
     it('rethrows SMTP failures so the event is retried', async () => {
         sendMail.mockRejectedValue(new Error('smtp down'));
         await expect(service.sendWithTemplate(mail)).rejects.toThrow('smtp down');

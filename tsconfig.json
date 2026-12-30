@@ -135,6 +135,8 @@
             "@ubs-platform/notify-entity-mongo/*": [
                 "libs/notify-entity-mongo/src/*"
             ],
+            "@ubs-platform/notify-entity-sql": ["libs/notify-entity-sql/src"],
+            "@ubs-platform/notify-entity-sql/*": ["libs/notify-entity-sql/src/*"],
             "@ubs-platform/notify-repository": [
                 "libs/notify-repository/src"
             ],

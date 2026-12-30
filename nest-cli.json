@@ -325,6 +325,15 @@
         "tsConfigPath": "libs/notify-entity-mongo/tsconfig.lib.json"
       }
     },
+    "notify-entity-sql": {
+      "type": "library",
+      "root": "libs/notify-entity-sql",
+      "entryFile": "index",
+      "sourceRoot": "libs/notify-entity-sql/src",
+      "compilerOptions": {
+        "tsConfigPath": "libs/notify-entity-sql/tsconfig.lib.json"
+      }
+    },
     "notify-repository": {
       "type": "library",
       "root": "libs/notify-repository",

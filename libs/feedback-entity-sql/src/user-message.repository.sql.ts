@@ -27,7 +27,7 @@ export class SqlUserMessageRepository
         @InjectRepository(UserMessageEntity)
         repository: Repository<UserMessageEntity>,
     ) {
-        super(repository);
+        super(repository, { defaultOrder: { creationDate: 'ASC' } });
     }
 
     newModel(): UserMessageEntity {

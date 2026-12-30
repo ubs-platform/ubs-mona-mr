@@ -1,7 +1,9 @@
 import { Module } from '@nestjs/common';
 import { MailerModule, MailerOptions } from '@nestjs-modules/mailer';
 import { UserMicroserviceHelperModule } from '@ubs-platform/users-microservice-helper';
+import { selectEntityModule } from '@ubs-platform/crud-base-typeorm';
 import { NotifyEntityMongoModule } from '@ubs-platform/notify-entity-mongo';
+import { NotifyEntitySqlModule } from '@ubs-platform/notify-entity-sql';
 import { EmailTemplateController } from './controller/email-template.controller';
 import { GlobalVariableController } from './controller/global-variable.controller';
 import { EmailController } from './controller/email-operation.controller';
@@ -11,7 +13,10 @@ import { EmailService } from './service/email.service';
 
 @Module({
   imports: [
-    NotifyEntityMongoModule,
+    selectEntityModule({
+      mongo: () => NotifyEntityMongoModule,
+      sql: () => NotifyEntitySqlModule.register(),
+    }),
     UserMicroserviceHelperModule,
     MailerModule.forRoot({
       transport: `smtp://${process.env.UNOTIFY_MAIL_SERVER_UNAME}:${

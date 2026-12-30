@@ -21,7 +21,11 @@ export class TypeormRepositoryWrap<
 
     constructor(
         protected readonly repository: Repository<MODEL>,
-        private readonly relations: string[] = [],
+        private readonly options: {
+            relations?: string[];
+            /** Uuids have no meaningful order, unlike Mongo ids. */
+            defaultOrder?: FindOptionsOrder<MODEL>;
+        } = {},
     ) {}
 
     async findById(id: string): Promise<MODEL | null> {
@@ -33,7 +37,7 @@ export class TypeormRepositoryWrap<
     async findOne(params: any): Promise<MODEL | null> {
         const found = await this.repository.findOne({
             where: params,
-            relations: this.relations,
+            relations: this.options.relations,
         });
         return found && this.track(found);
     }
@@ -63,7 +67,8 @@ export class TypeormRepositoryWrap<
     async find(params: any): Promise<MODEL[]> {
         const found = await this.repository.find({
             where: params,
-            relations: this.relations,
+            relations: this.options.relations,
+            order: this.order(),
         });
         return found.map((model) => this.track(model));
     }
@@ -88,7 +93,7 @@ export class TypeormRepositoryWrap<
 
         const [content, total] = await this.repository.findAndCount({
             where,
-            relations: this.relations,
+            relations: this.options.relations,
             order: this.order(sort),
             skip: pageIndex * take,
             take,
@@ -119,6 +124,11 @@ export class TypeormRepositoryWrap<
                 String(direction).toLowerCase(),
             );
             order[field] = ascending ? 'ASC' : 'DESC';
+        }
+        for (const [key, direction] of Object.entries(
+            this.options.defaultOrder ?? {},
+        )) {
+            order[key] ??= direction as 'ASC' | 'DESC';
         }
         // Keeps rows with equal sort values from moving between pages.
         order.id ??= 'ASC';

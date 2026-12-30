@@ -167,6 +167,8 @@
       "^@ubs-platform/loadbalanced-proxy(|/.*)$": "<rootDir>/libs/loadbalanced-proxy/src/$1",
       "^@ubs-platform/microservice-setup-util(|/.*)$": "<rootDir>/libs/microservice-setup-util/src/$1",
       "^@ubs-platform/notify-common(|/.*)$": "<rootDir>/libs/notify-common/src/$1",
+      "^@ubs-platform/notify-entity-mongo(|/.*)$": "<rootDir>/libs/notify-entity-mongo/src/$1",
+      "^@ubs-platform/notify-entity-sql(|/.*)$": "<rootDir>/libs/notify-entity-sql/src/$1",
       "^@ubs-platform/notify-repository(|/.*)$": "<rootDir>/libs/notify-repository/src/$1",
       "^@ubs-platform/social-common(|/.*)$": "<rootDir>/libs/social-common/src/$1",
       "^@ubs-platform/social-repository(|/.*)$": "<rootDir>/libs/social-repository/src/$1",

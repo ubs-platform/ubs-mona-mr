@@ -17,6 +17,7 @@ import { UserMessageService } from './user-message.service';
  * Runs the same expectations against real, disposable databases. Each one is
  * skipped unless its URL is set, for example:
  *   UBS_TEST_MARIADB_URL=mariadb://root@localhost:33306/ubs_test
+ *   UBS_TEST_MYSQL_URL=mysql://root@localhost:33307/ubs_test
  *   UBS_TEST_MONGO_URL=mongodb://localhost:37017/ubs_test
  * The feedback data of the given database is deleted.
  */
@@ -35,6 +36,25 @@ const databases: [
         async (url) => {
             const source = await new DataSource({
                 type: 'mariadb',
+                url,
+                entities: [UserMessageEntity],
+                synchronize: true,
+                timezone: 'Z',
+            }).initialize();
+            const entities = source.getRepository(UserMessageEntity);
+            return {
+                repository: new SqlUserMessageRepository(entities),
+                clear: () => entities.clear(),
+                close: () => source.destroy(),
+            };
+        },
+    ],
+    [
+        'MySQL',
+        process.env.UBS_TEST_MYSQL_URL,
+        async (url) => {
+            const source = await new DataSource({
+                type: 'mysql',
                 url,
                 entities: [UserMessageEntity],
                 synchronize: true,

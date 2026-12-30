@@ -27,7 +27,7 @@ import { MicroserviceSetupUtil } from 'libs/microservice-setup-util/src/microser
             },
         ),
         // Services without an SQL implementation still use Mongo, so both are open.
-        ...(ubsDatabaseDriver() === 'mariadb' ? [ubsTypeormRootModule()] : []),
+        ...(ubsDatabaseDriver() === 'mongo' ? [] : [ubsTypeormRootModule()]),
         UsersWebserviceModule,
         SocialWebserviceModule,
         NotifyWebserviceModule,

@@ -1,4 +1,4 @@
-export type UbsDatabaseDriver = 'mongo' | 'mariadb';
+export type UbsDatabaseDriver = 'mongo' | 'mariadb' | 'mysql';
 
 /**
  * The database of the UBS services, from `UBS_DB_DRIVER`. Mongo when unset, so
@@ -7,9 +7,9 @@ export type UbsDatabaseDriver = 'mongo' | 'mariadb';
  */
 export function ubsDatabaseDriver(): UbsDatabaseDriver {
     const driver = process.env.UBS_DB_DRIVER || 'mongo';
-    if (driver !== 'mongo' && driver !== 'mariadb') {
+    if (driver !== 'mongo' && driver !== 'mariadb' && driver !== 'mysql') {
         throw new Error(
-            `UBS_DB_DRIVER must be "mongo" or "mariadb", not "${driver}"`,
+            `UBS_DB_DRIVER must be "mongo", "mariadb" or "mysql", not "${driver}"`,
         );
     }
     return driver;
@@ -23,5 +23,5 @@ export function selectEntityModule<MONGO, SQL>(modules: {
     mongo: () => MONGO;
     sql: () => SQL;
 }): MONGO | SQL {
-    return ubsDatabaseDriver() === 'mariadb' ? modules.sql() : modules.mongo();
+    return ubsDatabaseDriver() === 'mongo' ? modules.mongo() : modules.sql();
 }

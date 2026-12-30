@@ -1,14 +1,15 @@
 import type { DynamicModule } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { ubsDatabaseDriver } from './database-driver';
 
 /**
- * MariaDB connection for the UBS applications. A host application that already
+ * MariaDB or MySQL connection for the UBS applications. A host application that already
  * has a TypeORM connection (such as Postral) must not use this; it only needs
  * `autoLoadEntities: true` on its own connection.
  */
 export function ubsTypeormRootModule(): DynamicModule {
     return TypeOrmModule.forRoot({
-        type: 'mariadb',
+        type: ubsDatabaseDriver() === 'mysql' ? 'mysql' : 'mariadb',
         host: process.env.UBS_DB_HOST || 'localhost',
         port: parseInt(process.env.UBS_DB_PORT || '3306'),
         username: process.env.UBS_DB_USER || 'root',

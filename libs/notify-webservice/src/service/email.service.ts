@@ -25,7 +25,10 @@ export class EmailService {
         });
         console.info(templates);
         if (templates.length > 0) {
-            const temp = templates[0];
+            // One name can contain another (ubs-pwreset, ubs-pwreset-changed).
+            const temp =
+                templates.find((t) => t.name === em.templateName) ??
+                templates[0];
             const messageExpandedGlobals =
                 await this.globalVariableService.globalVariableApply({
                     text: temp.htmlContent,
