@@ -11,7 +11,23 @@ All database access of a service goes through repository interfaces, so a module
 | `<service>-entity-mongo` | Mongo schemas and repository implementations; its module exports only the tokens |
 | `<service>-webservice` | Controllers and services; inject repositories by token, never import `mongoose`, `@nestjs/mongoose` or the entity library |
 
-A future SQL implementation goes in `<service>-entity-sql` and binds the same tokens.
+The MariaDB implementation goes in `<service>-entity-sql` and binds the same tokens.
+
+## Choosing the Database
+
+`UBS_DB_DRIVER` is `mongo` (default) or `mariadb`. Each webservice module picks its entity module with `selectEntityModule` from `@ubs-platform/crud-base-typeorm`; a service without an SQL implementation keeps using Mongo. The variable is read while modules are imported, so it must be set before the process starts.
+
+- UBS applications connect with `ubsTypeormRootModule()`: `UBS_DB_HOST`, `UBS_DB_PORT`, `UBS_DB_USER`, `UBS_DB_PASSWORD`, `UBS_DB_NAME`.
+- An application with its own TypeORM connection, such as Postral, only sets `autoLoadEntities: true` on it. The entity library stays `EMBEDDED`.
+
+## SQL Entities
+
+- Tables are prefixed with `ubs_`, because they can share a database with Postral.
+- The column is a generated uuid `id`; `_id` is an accessor for it, as the model interfaces are shared with Mongo.
+- Extend `TypeormRepositoryWrap` for CRUD services. It ignores ids set on a model, because services copy them from client input and TypeORM's `save` would overwrite that row.
+- The entity module is a `register()` method, not a static import list: `TypeOrmModule.forFeature` registers the entity even when Mongo is in use.
+- Text search follows the MariaDB collation (case-insensitive by default); Mongo search is case-sensitive.
+- `user-message.persistence.spec.ts` shows how to run one set of tests against both databases.
 
 ## Rules
 
@@ -24,7 +40,7 @@ A future SQL implementation goes in `<service>-entity-sql` and binds the same to
 
 | Service | Repository library | Notes |
 |---|---|---|
-| feedback | `feedback-repository` | |
+| feedback | `feedback-repository` | Also in MariaDB: `feedback-entity-sql` |
 | notify | `notify-repository` | |
 | greenhat | `greenhat-repository` | `greenhat-documentation-service.md` |
 | social | `social-repository` | `comment-moderation.md` |

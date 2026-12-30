@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { ScheduleModule } from '@nestjs/schedule';
 import { DevMonolithController } from './dev-monolith.controller';
+import { ubsDatabaseDriver, ubsTypeormRootModule } from '@ubs-platform/crud-base-typeorm';
 import { UsersWebserviceModule } from '@ubs-platform/users-webservice';
 import { SocialWebserviceModule } from '@ubs-platform/social-webservice';
 import { NotifyWebserviceModule } from '@ubs-platform/notify-webservice';
@@ -25,6 +26,8 @@ import { MicroserviceSetupUtil } from 'libs/microservice-setup-util/src/microser
                 dbName: process.env.NX_MONGO_DBNAME || 'ubs_users',
             },
         ),
+        // Services without an SQL implementation still use Mongo, so both are open.
+        ...(ubsDatabaseDriver() === 'mariadb' ? [ubsTypeormRootModule()] : []),
         UsersWebserviceModule,
         SocialWebserviceModule,
         NotifyWebserviceModule,

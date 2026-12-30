@@ -32,6 +32,8 @@
             "@ubs-platform/crud-base-common": ["libs/crud-base-common/src"],
             "@ubs-platform/crud-base-common/*": ["libs/crud-base-common/src/*"],
             "@ubs-platform/crud-base/*": ["libs/crud-base/src/*"],
+            "@ubs-platform/crud-base-typeorm": ["libs/crud-base-typeorm/src"],
+            "@ubs-platform/crud-base-typeorm/*": ["libs/crud-base-typeorm/src/*"],
             "@ubs-platform/cscd-common": ["libs/cscd-common/src"],
             "@ubs-platform/cscd-common/*": ["libs/cscd-common/src/*"],
             "@ubs-platform/cscd-entity-mongo": ["libs/cscd-entity-mongo/src"],
@@ -58,6 +60,8 @@
             "@ubs-platform/feedback-entity-mongo/*": [
                 "libs/feedback-entity-mongo/src/*"
             ],
+            "@ubs-platform/feedback-entity-sql": ["libs/feedback-entity-sql/src"],
+            "@ubs-platform/feedback-entity-sql/*": ["libs/feedback-entity-sql/src/*"],
             "@ubs-platform/feedback-repository": [
                 "libs/feedback-repository/src"
             ],

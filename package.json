@@ -59,6 +59,7 @@
     "@nestjs/platform-fastify": "^12.0.0",
     "@nestjs/schedule": "^12.0.0",
     "@nestjs/serve-static": "^12.0.0",
+    "@nestjs/typeorm": "^12.0.4",
     "@types/bcrypt": "^5.0.2",
     "axios": "^1.20.0",
     "bcrypt": "^6.0.0",
@@ -72,6 +73,7 @@
     "http-proxy-middleware": "^4.2.0",
     "kafkajs": "^2.2.4",
     "mongoose": "^9.13.6",
+    "mysql2": "^3.27.0",
     "nodemailer": "^10.2.1",
     "ollama": "^0.6.3",
     "passport": "^0.7.0",
@@ -80,7 +82,8 @@
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.2",
     "safe-regex2": "^5.1.1",
-    "sharp": "^0.35.4"
+    "sharp": "^0.35.4",
+    "typeorm": "^0.3.31"
   },
   "devDependencies": {
     "@eslint/eslintrc": "^3.3.7",
@@ -151,6 +154,9 @@
       "^@ubs-platform/dynamic-queue(|/.*)$": "<rootDir>/libs/dynamic-queue/src/$1",
       "^@ubs-platform/entity-base(|/.*)$": "<rootDir>/libs/entity-base/src/$1",
       "^@ubs-platform/feedback-common(|/.*)$": "<rootDir>/libs/feedback-common/src/$1",
+      "^@ubs-platform/crud-base-typeorm(|/.*)$": "<rootDir>/libs/crud-base-typeorm/src/$1",
+      "^@ubs-platform/feedback-entity-mongo(|/.*)$": "<rootDir>/libs/feedback-entity-mongo/src/$1",
+      "^@ubs-platform/feedback-entity-sql(|/.*)$": "<rootDir>/libs/feedback-entity-sql/src/$1",
       "^@ubs-platform/feedback-repository(|/.*)$": "<rootDir>/libs/feedback-repository/src/$1",
       "^@ubs-platform/files-repository(|/.*)$": "<rootDir>/libs/files-repository/src/$1",
       "^@ubs-platform/file-helper(|/.*)$": "<rootDir>/libs/file-helper/src/$1",

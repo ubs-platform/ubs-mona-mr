@@ -37,6 +37,15 @@
         "tsConfigPath": "libs/crud-base/tsconfig.lib.json"
       }
     },
+    "crud-base-typeorm": {
+      "type": "library",
+      "root": "libs/crud-base-typeorm",
+      "entryFile": "index",
+      "sourceRoot": "libs/crud-base-typeorm/src",
+      "compilerOptions": {
+        "tsConfigPath": "libs/crud-base-typeorm/tsconfig.lib.json"
+      }
+    },
     "crud-base-common": {
       "type": "library",
       "root": "libs/crud-base-common",
@@ -143,6 +152,15 @@
       "sourceRoot": "libs/feedback-entity-mongo/src",
       "compilerOptions": {
         "tsConfigPath": "libs/feedback-entity-mongo/tsconfig.lib.json"
+      }
+    },
+    "feedback-entity-sql": {
+      "type": "library",
+      "root": "libs/feedback-entity-sql",
+      "entryFile": "index",
+      "sourceRoot": "libs/feedback-entity-sql/src",
+      "compilerOptions": {
+        "tsConfigPath": "libs/feedback-entity-sql/tsconfig.lib.json"
       }
     },
     "feedback-repository": {

@@ -1,0 +1,16 @@
+{
+    "name": "@ubs-platform/crud-base-typeorm",
+    "version": "1.0.0",
+    "description": "TypeORM counterpart of the Mongo helpers in crud-base, and the database selection for UBS services.",
+    "repository": {
+        "url": "https://github.com/ubs-platform/ubs-mona-mr"
+    },
+    "homepage": "https://github.com/ubs-platform/ubs-mona-mr",
+    "iksir": {
+        "type": "LIBRARY",
+        "libraryMode": "PEER",
+        "buildSubFolder": ""
+    },
+    "author": "",
+    "license": "ISC"
+}

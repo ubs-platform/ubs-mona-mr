@@ -11,7 +11,7 @@ import {
     IUserMessageDto,
     IUserMessageSearch,
 } from '@ubs-platform/feedback-common';
-import { MICROSERVICE_CLIENT } from 'libs/microservice-setup-util/src/consts';
+import { MICROSERVICE_CLIENT } from '@ubs-platform/microservice-setup-util';
 
 @Controller('user-message')
 @CrudControllerConfig({
