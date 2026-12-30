@@ -10,7 +10,6 @@ import type {
 } from '@ubs-platform/users-repository';
 import * as Mongo from '@ubs-platform/users-entity-mongo';
 import * as Sql from '@ubs-platform/users-entity-sql';
-import { USERS_SQL_ENTITIES } from '@ubs-platform/users-entity-sql';
 import { createConnection } from 'mongoose';
 import { DataSource } from 'typeorm';
 import { ServiceAccountService } from './service-account.service';
@@ -30,11 +29,16 @@ interface TestDatabase {
     close: () => Promise<unknown>;
 }
 
+// ownership.persistence.spec.ts may run at the same time with its own tables.
+const ENTITIES = Sql.USERS_SQL_ENTITIES.filter(
+    (entity) => !entity.name.startsWith('EntityOwnership'),
+);
+
 async function openSql(url: string): Promise<TestDatabase> {
     const source = await new DataSource({
         type: 'mariadb', // the protocol of the URL wins
         url,
-        entities: USERS_SQL_ENTITIES,
+        entities: ENTITIES,
         synchronize: true,
         timezone: 'Z',
     }).initialize();
@@ -58,7 +62,7 @@ async function openSql(url: string): Promise<TestDatabase> {
             of(Sql.OAuthLoginSessionEntity),
         ),
         apiKeys: new Sql.SqlApiKeyRepository(of(Sql.ApiKeyEntity)),
-        clear: () => Promise.all(USERS_SQL_ENTITIES.map((e) => of(e).clear())),
+        clear: () => Promise.all(ENTITIES.map((e) => of(e).clear())),
         close: () => source.destroy(),
     };
 }
@@ -301,6 +305,49 @@ describe.each(databases)('users data in %s', (dbName, url, open) => {
             expect(emptied.city).toBeUndefined();
             expect([...emptied.roles]).toEqual([]);
             expect([...emptied.webSites]).toEqual([]);
+        });
+
+        it('refuses new usernames that look like an e-mail address', async () => {
+            const full = {
+                username: 'x@example.com',
+                primaryEmail: 'x@y.z',
+                password: 'p',
+                name: 'N',
+                surname: 'S',
+            } as any;
+            await expect(service.addUserFullInformation(full)).rejects.toThrow(
+                'invalid-username',
+            );
+            const { registerId } = await registration.renewOrCheckOld();
+            await expect(
+                registration.register(
+                    {
+                        ...full,
+                        username: 'kyle.gmail.com',
+                        registerId: String(registerId),
+                    },
+                    '',
+                ),
+            ).rejects.toMatchObject({ key: 'invalid-username' });
+
+            // Somebody who already has such a name can still be edited.
+            const id = await add('old@example.com', {
+                primaryEmail: 'old@example.com',
+            });
+            const old = await service.findById(id);
+            await service.editUserFullInformation({
+                ...old,
+                _id: id,
+                city: 'Ankara',
+            } as any);
+            expect((await service.findById(id)).city).toBe('Ankara');
+            await expect(
+                service.editUserFullInformation({
+                    ...old,
+                    _id: id,
+                    username: 'new@example.com',
+                } as any),
+            ).rejects.toThrow('invalid-username');
         });
 
         it('adds and removes roles', async () => {

@@ -25,7 +25,7 @@ import { ClientKafka } from '@nestjs/microservices';
 import { EmailService } from './email.service';
 import { UserCommonService } from './user-common.service';
 import { UserKafkaEvents } from '@ubs-platform/users-consts';
-import { UserAdminSearch } from '@ubs-platform/users-common';
+import { isUsernameAllowed, UBSUsersErrorConsts, UserAdminSearch } from '@ubs-platform/users-common';
 import { MICROSERVICE_CLIENT } from '@ubs-platform/microservice-setup-util';
 import { CacheManagerService } from '@ubs-platform/cache-manager';
 
@@ -283,7 +283,14 @@ export class UserService {
         }
     }
 
+    private assertUsernameAllowed(username: string) {
+        if (!isUsernameAllowed(username)) {
+            throw new BadRequestException(UBSUsersErrorConsts.INVALID_USERNAME);
+        }
+    }
+
     async addUserFullInformation(data: UserFullDto) {
+        this.assertUsernameAllowed(data.username);
         if (
             (
                 await this.userCommonService.findByUsernameOrEmail(
@@ -321,6 +328,9 @@ export class UserService {
             if (user.kind === 'SERVICE') {
                 // Must not get a password or roles; see ServiceAccountService.
                 throw new BadRequestException('service-account-not-editable');
+            }
+            if (UserMapper.lowerCased(data.username) !== user.username) {
+                this.assertUsernameAllowed(data.username);
             }
             const revoke =
                 (!user.suspended && !!data.suspended) || !!data.password;

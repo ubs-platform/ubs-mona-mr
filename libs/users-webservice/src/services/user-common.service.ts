@@ -5,6 +5,7 @@ import {
     UserRegisterDTO,
     ErrorInformations,
     UBSUsersErrorConsts,
+    isUsernameAllowed,
 } from '@ubs-platform/users-common';
 import { USER_REPOSITORY } from '@ubs-platform/users-repository';
 import type { IUserRepository } from '@ubs-platform/users-repository';
@@ -26,6 +27,16 @@ export class UserCommonService {
     //         primaryEmail: primaryEmail,
     //     });
     // }
+
+    /** Only for usernames that are being chosen; older ones stay valid. */
+    assertUsernameAllowed(username: string) {
+        if (!isUsernameAllowed(username)) {
+            throw new ErrorInformations(
+                UBSUsersErrorConsts.INVALID_USERNAME,
+                'A username cannot look like an e-mail address.',
+            );
+        }
+    }
 
     async assertUserInfoValid(user: UserDTO | UserCreateDTO | UserRegisterDTO) {
         if (!user || !user.username || !user.primaryEmail) {

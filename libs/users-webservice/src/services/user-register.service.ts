@@ -142,6 +142,7 @@ export class UserRegisterService {
         }
 
         await this.userCommon.assertUserInfoValid(uregister);
+        this.userCommon.assertUsernameAllowed(uregister.username);
 
         const username = UserMapper.lowerCased(uregister.username)!;
         const us = await this.candidates.findConflicting(

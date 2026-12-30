@@ -17,6 +17,8 @@ import {
     OAuthLinkDTO,
     OAuthLoginResultDTO,
     OAuthPrefillDTO,
+    isUsernameAllowed,
+    withoutMailProvider,
     UBSUsersErrorConsts,
 } from '@ubs-platform/users-common';
 import { OAuthProviderRegistry } from '../oauth/oauth-provider-registry';
@@ -122,6 +124,13 @@ export class OAuthService {
             throw new ErrorInformations(
                 UBSUsersErrorConsts.EMPTY_DATA,
                 'Username, password, name and surname are required; the username cannot contain spaces.',
+            );
+        }
+
+        if (!isUsernameAllowed(username)) {
+            throw new ErrorInformations(
+                UBSUsersErrorConsts.INVALID_USERNAME,
+                'A username cannot look like an e-mail address.',
             );
         }
 
@@ -337,7 +346,7 @@ export class OAuthService {
             .replace(/[^a-z0-9._]/g, '')
             .replace(/^[^a-z]+/, '');
         // Leaves room for a four-digit suffix.
-        const base = (cleaned || 'user').slice(0, 11);
+        const base = withoutMailProvider(cleaned.slice(0, 11)) || 'user';
         let candidate = base;
         for (let i = 0; i < 10; i++) {
             if (!(await this.users.existsByUsername(candidate))) {
