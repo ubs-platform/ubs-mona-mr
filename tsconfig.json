@@ -82,6 +82,8 @@
             "@ubs-platform/files-entity-mongo/*": [
                 "libs/files-entity-mongo/src/*"
             ],
+            "@ubs-platform/files-entity-sql": ["libs/files-entity-sql/src"],
+            "@ubs-platform/files-entity-sql/*": ["libs/files-entity-sql/src/*"],
             "@ubs-platform/files-repository": [
                 "libs/files-repository/src"
             ],

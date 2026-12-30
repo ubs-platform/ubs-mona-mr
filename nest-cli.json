@@ -217,6 +217,15 @@
         "tsConfigPath": "libs/files-entity-mongo/tsconfig.lib.json"
       }
     },
+    "files-entity-sql": {
+      "type": "library",
+      "root": "libs/files-entity-sql",
+      "entryFile": "index",
+      "sourceRoot": "libs/files-entity-sql/src",
+      "compilerOptions": {
+        "tsConfigPath": "libs/files-entity-sql/tsconfig.lib.json"
+      }
+    },
     "files-repository": {
       "type": "library",
       "root": "libs/files-repository",

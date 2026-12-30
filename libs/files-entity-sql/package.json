@@ -1,0 +1,16 @@
+{
+    "name": "@ubs-platform/files-entity-sql",
+    "version": "1.0.0",
+    "description": "MariaDB persistence of the files service.",
+    "repository": {
+        "url": "https://github.com/ubs-platform/ubs-mona-mr"
+    },
+    "homepage": "https://github.com/ubs-platform/ubs-mona-mr",
+    "iksir": {
+        "type": "LIBRARY",
+        "libraryMode": "EMBEDDED",
+        "buildSubFolder": ""
+    },
+    "author": "",
+    "license": "ISC"
+}

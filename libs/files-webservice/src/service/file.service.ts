@@ -177,9 +177,13 @@ export class FileService {
             );
 
             if (cachedImage) {
-                return cachedImage.useSame
-                    ? file.file
-                    : Buffer.from(cachedImage.file!.buffer);
+                if (cachedImage.useSame) return file.file;
+                const cached = cachedImage.file!;
+                // Mongo returns a wrapper; `buffer` of a real Buffer is the
+                // memory it shares with other data.
+                return Buffer.isBuffer(cached)
+                    ? cached
+                    : Buffer.from(cached.buffer);
             }
 
             return await this.createAndCacheScaledImage(file, roundedWidth);

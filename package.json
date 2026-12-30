@@ -159,6 +159,8 @@
       "^@ubs-platform/feedback-entity-mongo(|/.*)$": "<rootDir>/libs/feedback-entity-mongo/src/$1",
       "^@ubs-platform/feedback-entity-sql(|/.*)$": "<rootDir>/libs/feedback-entity-sql/src/$1",
       "^@ubs-platform/feedback-repository(|/.*)$": "<rootDir>/libs/feedback-repository/src/$1",
+      "^@ubs-platform/files-entity-mongo(|/.*)$": "<rootDir>/libs/files-entity-mongo/src/$1",
+      "^@ubs-platform/files-entity-sql(|/.*)$": "<rootDir>/libs/files-entity-sql/src/$1",
       "^@ubs-platform/files-repository(|/.*)$": "<rootDir>/libs/files-repository/src/$1",
       "^@ubs-platform/file-helper(|/.*)$": "<rootDir>/libs/file-helper/src/$1",
       "^@ubs-platform/greenhat-common(|/.*)$": "<rootDir>/libs/greenhat-common/src/$1",

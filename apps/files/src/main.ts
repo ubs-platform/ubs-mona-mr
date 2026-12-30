@@ -24,7 +24,10 @@ async function bootstrap() {
             new FastifyAdapter(),
         );
         const globalPrefix = 'api';
-        app.register(fastifyMultipart);
+        // Upper bound for every upload; each file category has its own limit too.
+        app.register(fastifyMultipart, {
+            limits: { fileSize: 30 * 1024 * 1024 },
+        });
         app.connectMicroservice(MicroserviceSetupUtil.setupServer('tetakent-fileservice'));
         app.setGlobalPrefix(globalPrefix);
         app.startAllMicroservices();

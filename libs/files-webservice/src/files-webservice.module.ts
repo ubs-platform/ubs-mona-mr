@@ -3,7 +3,9 @@ import { ServeStaticModule } from '@nestjs/serve-static';
 import { ScheduleModule } from '@nestjs/schedule';
 import { UserMicroserviceHelperModule } from '@ubs-platform/users-microservice-helper';
 import { MicroservicesCommonModule } from '@ubs-platform/microservice-setup-util';
+import { selectEntityModule } from '@ubs-platform/crud-base-typeorm';
 import { FilesEntityMongoModule } from '@ubs-platform/files-entity-mongo';
+import { FilesEntitySqlModule } from '@ubs-platform/files-entity-sql';
 import { CacheManagerModule } from '@ubs-platform/cache-manager';
 import { join } from 'path';
 import { ImageFileController } from './controller/file.controller';
@@ -13,7 +15,10 @@ import { EntityPropertyService } from './service/entity-property.service';
 
 @Module({
   imports: [
-    FilesEntityMongoModule,
+    selectEntityModule({
+      mongo: () => FilesEntityMongoModule,
+      sql: () => FilesEntitySqlModule.register(),
+    }),
     ScheduleModule,
     UserMicroserviceHelperModule,
     CacheManagerModule,
