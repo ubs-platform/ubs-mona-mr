@@ -2,6 +2,9 @@ import { DynamicModule, Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import {
     API_KEY_REPOSITORY,
+    ENTITY_OWNERSHIP_GROUP_INVITATION_REPOSITORY,
+    ENTITY_OWNERSHIP_GROUP_REPOSITORY,
+    ENTITY_OWNERSHIP_REPOSITORY,
     EMAIL_CHANGE_REQUEST_REPOSITORY,
     OAUTH_LOGIN_SESSION_REPOSITORY,
     PW_RESET_REQUEST_REPOSITORY,
@@ -16,6 +19,18 @@ import {
     SqlOAuthLoginSessionRepository,
     SqlUserOAuthLinkRepository,
 } from './oauth.repositories.sql';
+import {
+    EntityOwnershipEntity,
+    EntityOwnershipGroupEntity,
+    EntityOwnershipGroupInvitationEntity,
+    EntityOwnershipGroupMemberEntity,
+    EntityOwnershipUserEntity,
+} from './ownership.entities';
+import {
+    SqlEntityOwnershipGroupInvitationRepository,
+    SqlEntityOwnershipGroupRepository,
+} from './ownership-group.repository.sql';
+import { SqlEntityOwnershipRepository } from './ownership.repository.sql';
 import {
     EmailChangeRequestEntity,
     PwResetRequestEntity,
@@ -36,6 +51,11 @@ export const USERS_SQL_ENTITIES = [
     UserOAuthLinkEntity,
     OAuthLoginSessionEntity,
     ApiKeyEntity,
+    EntityOwnershipEntity,
+    EntityOwnershipUserEntity,
+    EntityOwnershipGroupEntity,
+    EntityOwnershipGroupMemberEntity,
+    EntityOwnershipGroupInvitationEntity,
 ];
 
 const REPOSITORIES = [
@@ -61,12 +81,21 @@ const REPOSITORIES = [
         useClass: SqlOAuthLoginSessionRepository,
     },
     { provide: API_KEY_REPOSITORY, useClass: SqlApiKeyRepository },
+    {
+        provide: ENTITY_OWNERSHIP_REPOSITORY,
+        useClass: SqlEntityOwnershipRepository,
+    },
+    {
+        provide: ENTITY_OWNERSHIP_GROUP_REPOSITORY,
+        useClass: SqlEntityOwnershipGroupRepository,
+    },
+    {
+        provide: ENTITY_OWNERSHIP_GROUP_INVITATION_REPOSITORY,
+        useClass: SqlEntityOwnershipGroupInvitationRepository,
+    },
 ];
 
-/**
- * Users, sessions and API keys; ownerships are still in Mongo. See
- * `FeedbackEntitySqlModule` for why this is not a static module.
- */
+/** See `FeedbackEntitySqlModule` for why this is not a static module. */
 @Module({})
 export class UsersEntitySqlModule {
     static register(): DynamicModule {

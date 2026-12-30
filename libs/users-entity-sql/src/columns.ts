@@ -11,6 +11,12 @@ export const EXACT: ColumnOptions = {
 /** Id of another record. */
 export const REFERENCE: ColumnOptions = { ...EXACT, length: 36 };
 
+/**
+ * Id of the row that owns this one, for joins. It has the collation of the
+ * generated id: MySQL cannot use the index when they differ.
+ */
+export const OWNER_ID: ColumnOptions = { type: 'varchar', length: 36 };
+
 export const TEXT: ColumnOptions = {
     type: 'varchar',
     length: 255,
@@ -20,13 +26,14 @@ export const TEXT: ColumnOptions = {
 export const DATE: ColumnOptions = { type: 'datetime', precision: 3 };
 
 /** A list that is never null, like arrays in Mongo. */
-export const STRINGS: ColumnOptions = {
+export const LIST: ColumnOptions = {
     type: 'json',
     transformer: {
-        to: (value?: string[] | null) => value ?? [],
-        from: (value?: string[] | null) => value ?? [],
+        to: (value?: unknown[] | null) => value ?? [],
+        from: (value?: unknown[] | null) => value ?? [],
     },
 };
+export const STRINGS = LIST;
 
 export abstract class GeneratedIdEntity {
     @PrimaryGeneratedColumn('uuid')

@@ -7,4 +7,7 @@ export * from './oauth.entities';
 export * from './oauth.repositories.sql';
 export * from './api-key.entity';
 export * from './api-key.repository.sql';
+export * from './ownership.entities';
+export * from './ownership.repository.sql';
+export * from './ownership-group.repository.sql';
 export * from './users-entity-sql.module';

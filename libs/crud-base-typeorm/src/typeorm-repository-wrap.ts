@@ -1,6 +1,11 @@
 import type { IRepositoryWrap } from '@ubs-platform/crud-base';
 import { RawSearchResult } from '@ubs-platform/crud-base-common';
-import type { FindOptionsOrder, FindOptionsWhere, Repository } from 'typeorm';
+import type {
+    EntityManager,
+    FindOptionsOrder,
+    FindOptionsWhere,
+    Repository,
+} from 'typeorm';
 
 type Sort = { [key: string]: 1 | -1 | 'asc' | 'desc' };
 
@@ -52,12 +57,17 @@ export class TypeormRepositoryWrap<
      * bring a deleted row back.
      *
      * The id never comes from the model: services copy it from client input.
+     *
+     * Pass the `manager` of a transaction to save as a part of it.
      */
-    async saveModel(model: MODEL): Promise<MODEL> {
+    async saveModel(model: MODEL, manager?: EntityManager): Promise<MODEL> {
+        const repository =
+            manager?.getRepository<MODEL>(this.repository.target) ??
+            this.repository;
         const persisted = this.persisted.get(model);
         model.id = persisted?.id as string;
         if (!persisted) {
-            await this.repository.insert(model as any);
+            await repository.insert(model as any);
             return this.track(model);
         }
 
@@ -69,7 +79,7 @@ export class TypeormRepositoryWrap<
             }
         }
         if (Object.keys(changes).length) {
-            const result = await this.repository.update(
+            const result = await repository.update(
                 persisted.id,
                 changes as any,
             );
@@ -141,7 +151,7 @@ export class TypeormRepositoryWrap<
     }
 
     /** Sort fields come from the client; unknown ones are ignored, as in Mongo. */
-    private order(sort?: Sort): FindOptionsOrder<MODEL> {
+    protected order(sort?: Sort): FindOptionsOrder<MODEL> {
         const order: Record<string, 'ASC' | 'DESC'> = {};
         for (const [key, direction] of Object.entries(sort ?? {})) {
             const field = key === '_id' ? 'id' : key;
@@ -174,6 +184,14 @@ export class TypeormRepositoryWrap<
             columns: this.snapshot(model),
         });
         return model;
+    }
+
+    /** Marks one column as stored, after it was written in another way. */
+    protected trackColumn(model: MODEL, column: keyof MODEL & string) {
+        const persisted = this.persisted.get(model);
+        if (persisted) {
+            persisted.columns[column] = JSON.stringify(model[column] ?? null);
+        }
     }
 
     /** Serialized, so that changes inside arrays and objects are noticed. */

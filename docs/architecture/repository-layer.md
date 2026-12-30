@@ -48,7 +48,7 @@ The MariaDB implementation goes in `<service>-entity-sql` and binds the same tok
 | notify | `notify-repository` | Also in MariaDB: `notify-entity-sql`, where variable names are unique and languages saved in parallel are all kept |
 | greenhat | `greenhat-repository` | `greenhat-documentation-service.md` |
 | social | `social-repository` | `comment-moderation.md` |
-| users | `users-repository` | Also in MariaDB: `users-entity-sql`, without ownerships and groups. See `users-persistence.md` |
+| users | `users-repository` | Also in MariaDB: `users-entity-sql`, see `users-persistence.md` |
 | files | `files-repository` | Also in MariaDB: `files-entity-sql`, see `files-persistence.md`, `files-image-proxy.md` |
 | cscd | `cscd-repository` | One `CSCD_REPOSITORY` for country, subdivision and locality, linked by natural codes. Also in MariaDB: `cscd-entity-sql`. Countries are inserted last, because their presence means that the import is complete |
 | superlama | `superlama-repository` | `superlama-chat.md` |
