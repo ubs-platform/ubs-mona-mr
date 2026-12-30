@@ -82,6 +82,15 @@
         "tsConfigPath": "libs/cscd-entity-mongo/tsconfig.lib.json"
       }
     },
+    "cscd-entity-sql": {
+      "type": "library",
+      "root": "libs/cscd-entity-sql",
+      "entryFile": "index",
+      "sourceRoot": "libs/cscd-entity-sql/src",
+      "compilerOptions": {
+        "tsConfigPath": "libs/cscd-entity-sql/tsconfig.lib.json"
+      }
+    },
     "cscd-repository": {
       "type": "library",
       "root": "libs/cscd-repository",

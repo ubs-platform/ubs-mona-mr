@@ -1,4 +1,5 @@
-import { Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { Inject, Injectable, NotFoundException, Optional } from '@nestjs/common';
+import { CacheManagerService } from '@ubs-platform/cache-manager';
 import { CSCD_REPOSITORY, type ICscdRepository } from '@ubs-platform/cscd-repository';
 import {
     CountryDTO,
@@ -35,6 +36,7 @@ export class CscdWebserviceService {
     readonly COUNTRIES_SUBDIVISIONS = ['US', 'CA', "AU", "DE", "BR", "IN", "MX", "RU", "CH", "AR", "BE", "CL", "ES", "IT", "JP", "NL", "PL", "SE"];
     constructor(
         @Inject(CSCD_REPOSITORY) private readonly cscd: ICscdRepository,
+        @Optional() private readonly cache?: CacheManagerService,
     ) { }
 
     async getCountries(): Promise<CountryDTO[]> {
@@ -95,13 +97,18 @@ export class CscdWebserviceService {
             return;
         }
 
-        if (reinit) {
-            // Awaited: clearing in the background could delete the fresh import.
-            await this.cscd.deleteAll();
-        }
         const { data } = await Axios.get<CscdSourceCountry[]>(
             'https://raw.githubusercontent.com/dr5hn/countries-states-cities-database/master/json/countries%2Bstates%2Bcities.json',
         );
+
+        if (!reinit && (await this.cscd.countCountries()) > 0) {
+            // Another instance completed the import during the download.
+            return;
+        }
+
+        // Only after the download has succeeded. Also clears the remains of an
+        // interrupted import.
+        await this.cscd.deleteAll();
 
         const countryDocs = data.map((country) => ({
             name: country.iso2 == 'TR' ? 'Türkiye' : country.name,
@@ -109,8 +116,6 @@ export class CscdWebserviceService {
             localeCode: country.tld?.replace(/^\./, ''),
             hasSubdivisions: this.COUNTRIES_SUBDIVISIONS.includes(country.iso2 || ''),
         }));
-        await this.cscd.insertCountries(countryDocs);
-
         const subdivisionDocs = data.flatMap((country) =>
             (country.states ?? []).map((state) => ({
                 name: state.name,
@@ -133,6 +138,11 @@ export class CscdWebserviceService {
         if (localityDocs.length > 0) {
             await this.cscd.insertLocalities(localityDocs);
         }
+
+        // Last, because existing countries mean that the import is complete.
+        await this.cscd.insertCountries(countryDocs);
+        // The controller may have cached empty lists during the import.
+        this.cache?.invalidateRegex(/^cscd_/);
     }
 
     onModuleInit(): void {

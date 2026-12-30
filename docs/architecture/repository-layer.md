@@ -23,6 +23,7 @@ The MariaDB implementation goes in `<service>-entity-sql` and binds the same tok
 ## SQL Entities
 
 - Tables are prefixed with `ubs_`, because they can share a database with Postral.
+- Create the database with `utf8mb4`; older MariaDB versions default to latin1, which cannot store all text.
 - The column is a generated uuid `id`; `_id` is an accessor for it, as the model interfaces are shared with Mongo.
 - Extend `TypeormRepositoryWrap` for CRUD services. It ignores ids set on a model, because services copy them from client input and TypeORM's `save` would overwrite that row.
 - The entity module is a `register()` method, not a static import list: `TypeOrmModule.forFeature` registers the entity even when Mongo is in use.
@@ -48,6 +49,6 @@ The MariaDB implementation goes in `<service>-entity-sql` and binds the same tok
 | social | `social-repository` | `comment-moderation.md` |
 | users | `users-repository` | `users-persistence.md` |
 | files | `files-repository` | `files-persistence.md`, `files-image-proxy.md` |
-| cscd | `cscd-repository` | One `CSCD_REPOSITORY` for country, subdivision and locality, linked by natural codes |
+| cscd | `cscd-repository` | One `CSCD_REPOSITORY` for country, subdivision and locality, linked by natural codes. Also in MariaDB: `cscd-entity-sql`. Countries are inserted last, because their presence means that the import is complete |
 | superlama | `superlama-repository` | `superlama-chat.md` |
 | ip-blocker | not migrated | Still injects Mongo models |

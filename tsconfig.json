@@ -40,6 +40,8 @@
             "@ubs-platform/cscd-entity-mongo/*": [
                 "libs/cscd-entity-mongo/src/*"
             ],
+            "@ubs-platform/cscd-entity-sql": ["libs/cscd-entity-sql/src"],
+            "@ubs-platform/cscd-entity-sql/*": ["libs/cscd-entity-sql/src/*"],
             "@ubs-platform/cscd-repository": [
                 "libs/cscd-repository/src"
             ],
