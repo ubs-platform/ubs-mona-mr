@@ -21,7 +21,7 @@ import {
     EntityOwnershipGroupDTO,
     EOGCheckUserGroupCapabilityDTO,
     EOGUserCapabilityDTO,
-} from 'libs/users-common/src/entity-ownership-group';
+} from '@ubs-platform/users-common';
 import e from 'express';
 
 @Controller('entity-ownership-group')

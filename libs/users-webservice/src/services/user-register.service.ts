@@ -143,13 +143,14 @@ export class UserRegisterService {
 
         await this.userCommon.assertUserInfoValid(uregister);
 
+        const username = UserMapper.lowerCased(uregister.username)!;
         const us = await this.candidates.findConflicting(
-            uregister.username,
-            uregister.primaryEmail,
+            username,
+            UserMapper.lowerCased(uregister.primaryEmail)!,
             uregister.registerId,
         );
         if (us.length) {
-            if (us[0].username == uregister.username) {
+            if (us[0].username == username) {
                 throw new ErrorInformations(
                     UBSUsersErrorConsts.EXIST_USERNAME,
                     'User with that login is exist.',

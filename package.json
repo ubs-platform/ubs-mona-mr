@@ -182,6 +182,7 @@
       "^@ubs-platform/users-repository(|/.*)$": "<rootDir>/libs/users-repository/src/$1",
       "^@ubs-platform/users-consts(|/.*)$": "<rootDir>/libs/users-consts/src/$1",
       "^@ubs-platform/users-consts/users-consts(|/.*)$": "<rootDir>/libs/users-consts/src/$1",
+      "^@ubs-platform/users-entity-sql(|/.*)$": "<rootDir>/libs/users-entity-sql/src/$1",
       "^@ubs-platform/users-entity-mongo(|/.*)$": "<rootDir>/libs/users-entity-mongo/src/$1",
       "^@ubs-platform/users-microservice-helper(|/.*)$": "<rootDir>/libs/users-microservice-helper/src/$1",
       "^@ubs-platform/users-roles(|/.*)$": "<rootDir>/libs/users-roles/src/$1",

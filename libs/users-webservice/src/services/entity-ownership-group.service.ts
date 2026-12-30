@@ -25,7 +25,7 @@ import {
     EOGUserCapabilityInvitationDTO,
     EOGUserCapabilityInviteDTO,
     EOGUserEntityCapabilityDTO,
-} from 'libs/users-common/src/entity-ownership-group';
+} from '@ubs-platform/users-common';
 import { UserService } from './user.service';
 import {
     Capability,

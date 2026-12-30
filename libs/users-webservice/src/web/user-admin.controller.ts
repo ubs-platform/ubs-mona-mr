@@ -18,7 +18,7 @@ import { UserService } from '../services/user.service';
 import { JwtAuthLocalGuard } from '../guard/jwt-local.guard';
 import { UserFullDto } from '@ubs-platform/users-common';
 import { Roles, RolesGuard } from '@ubs-platform/users-roles';
-import { UserAdminSearch } from 'libs/users-common/src/user-admin-search.dto';
+import { UserAdminSearch } from '@ubs-platform/users-common';
 import { CacheManagerService } from '@ubs-platform/cache-manager';
 
 // TODO: Admin ile alakalı sorun çıkarsa tekrar ekle @Roles(['ADMIN'])

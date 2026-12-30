@@ -3,7 +3,9 @@ import { ClientsModule } from '@nestjs/microservices';
 import { CacheManagerModule } from '@ubs-platform/cache-manager';
 import { BackendJwtUtilsExportModule } from '@ubs-platform/users-microservice-helper';
 import { MICROSERVICE_CLIENT, MicroservicesCommonModule, MicroserviceSetupUtil } from '@ubs-platform/microservice-setup-util';
-import { UsersEntityMongoModule } from '@ubs-platform/users-entity-mongo';
+import { selectEntityModule } from '@ubs-platform/crud-base-typeorm';
+import { OwnershipEntityMongoModule, UsersEntityMongoModule } from '@ubs-platform/users-entity-mongo';
+import { UsersEntitySqlModule } from '@ubs-platform/users-entity-sql';
 import { UserController } from './web/user.controller';
 import { AuthController } from './web/auth.controller';
 import { UserAdminController } from './web/user-admin.controller';
@@ -36,7 +38,10 @@ import { OAuthProviderRegistry } from './oauth/oauth-provider-registry';
 
 @Module({
   imports: [
-    UsersEntityMongoModule,
+    ...selectEntityModule({
+      mongo: () => [UsersEntityMongoModule],
+      sql: () => [UsersEntitySqlModule.register(), OwnershipEntityMongoModule],
+    }),
     CacheManagerModule,
     ...BackendJwtUtilsExportModule,
     MicroservicesCommonModule

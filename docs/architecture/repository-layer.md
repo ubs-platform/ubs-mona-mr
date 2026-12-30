@@ -31,6 +31,7 @@ The MariaDB implementation goes in `<service>-entity-sql` and binds the same tok
 - Give identifier columns such as names the `utf8mb4_bin` collation; the default one treats `Brand` and `brand` as equal.
 - Text search follows the MariaDB collation (case-insensitive by default); Mongo search is case-sensitive.
 - `user-message.persistence.spec.ts` shows how to run one set of tests against both databases.
+- `save` inserts new models and otherwise updates only the columns that changed since the model was loaded. An older copy therefore cannot undo a concurrent change, such as a revoked session, and saving a deleted record fails.
 
 ## Rules
 
@@ -47,7 +48,7 @@ The MariaDB implementation goes in `<service>-entity-sql` and binds the same tok
 | notify | `notify-repository` | Also in MariaDB: `notify-entity-sql`, where variable names are unique and languages saved in parallel are all kept |
 | greenhat | `greenhat-repository` | `greenhat-documentation-service.md` |
 | social | `social-repository` | `comment-moderation.md` |
-| users | `users-repository` | `users-persistence.md` |
+| users | `users-repository` | Also in MariaDB: `users-entity-sql`, without ownerships and groups. See `users-persistence.md` |
 | files | `files-repository` | Also in MariaDB: `files-entity-sql`, see `files-persistence.md`, `files-image-proxy.md` |
 | cscd | `cscd-repository` | One `CSCD_REPOSITORY` for country, subdivision and locality, linked by natural codes. Also in MariaDB: `cscd-entity-sql`. Countries are inserted last, because their presence means that the import is complete |
 | superlama | `superlama-repository` | `superlama-chat.md` |

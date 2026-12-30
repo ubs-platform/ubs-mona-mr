@@ -45,6 +45,9 @@ const REPOSITORIES = [
   { provide: PW_RESET_REQUEST_REPOSITORY, useClass: MongoPwResetRequestRepository },
   { provide: USER_OAUTH_LINK_REPOSITORY, useClass: MongoUserOAuthLinkRepository },
   { provide: OAUTH_LOGIN_SESSION_REPOSITORY, useClass: MongoOAuthLoginSessionRepository },
+];
+
+const OWNERSHIP_REPOSITORIES = [
   { provide: ENTITY_OWNERSHIP_REPOSITORY, useClass: MongoEntityOwnershipRepository },
   { provide: ENTITY_OWNERSHIP_GROUP_REPOSITORY, useClass: MongoEntityOwnershipGroupRepository },
   {
@@ -53,22 +56,37 @@ const REPOSITORIES = [
   },
 ];
 
+/**
+ * Ownerships and groups only. Used beside the SQL users until they have an SQL
+ * implementation too.
+ */
 @Module({
   imports: [
+    MongooseModule.forFeature([
+      { name: EntityOwnership.name, schema: EntityOwnershipSchema },
+      { name: EntityOwnershipGroup.name, schema: EntityOwnershipGroupSchema },
+      { name: EntityOwnershipGroupInvitation.name, schema: EntityOwnershipGroupInvitationSchema },
+    ]),
+  ],
+  providers: OWNERSHIP_REPOSITORIES,
+  exports: OWNERSHIP_REPOSITORIES.map((r) => r.provide),
+})
+export class OwnershipEntityMongoModule {}
+
+@Module({
+  imports: [
+    OwnershipEntityMongoModule,
     MongooseModule.forFeature([
       { name: User.name, schema: UserSchema },
       { name: UserCandiate.name, schema: UserCandiateSchema },
       { name: EmailChangeRequest.name, schema: EmailChangeRequestSchema },
       { name: PwResetRequest.name, schema: PwResetRequestSchema },
-      { name: EntityOwnership.name, schema: EntityOwnershipSchema },
-      { name: EntityOwnershipGroup.name, schema: EntityOwnershipGroupSchema },
-      { name: EntityOwnershipGroupInvitation.name, schema: EntityOwnershipGroupInvitationSchema },
       { name: UserOAuthLink.name, schema: UserOAuthLinkSchema },
       { name: ApiKey.name, schema: ApiKeySchema },
       { name: OAuthLoginSession.name, schema: OAuthLoginSessionSchema },
     ]),
   ],
   providers: REPOSITORIES,
-  exports: REPOSITORIES.map((r) => r.provide),
+  exports: [OwnershipEntityMongoModule, ...REPOSITORIES.map((r) => r.provide)],
 })
 export class UsersEntityMongoModule {}

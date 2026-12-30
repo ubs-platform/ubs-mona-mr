@@ -25,7 +25,7 @@ import { ClientKafka } from '@nestjs/microservices';
 import { EmailService } from './email.service';
 import { UserCommonService } from './user-common.service';
 import { UserKafkaEvents } from '@ubs-platform/users-consts';
-import { UserAdminSearch } from 'libs/users-common/src/user-admin-search.dto';
+import { UserAdminSearch } from '@ubs-platform/users-common';
 import { MICROSERVICE_CLIENT } from '@ubs-platform/microservice-setup-util';
 import { CacheManagerService } from '@ubs-platform/cache-manager';
 
@@ -179,7 +179,7 @@ export class UserService {
     async changeEmail(userId: any, newEmail: string) {
         const user = await this.users.findById(userId);
         if (user) {
-            user.primaryEmail = newEmail;
+            user.primaryEmail = UserMapper.lowerCased(newEmail)!;
             await this.users.save(user);
             return UserMapper.toAuthDto(user);
         }
@@ -209,7 +209,10 @@ export class UserService {
         primaryEmail: string,
         userIdExclude: any,
     ): Promise<IUserModel[]> {
-        return this.users.findByEmailExcludingId(primaryEmail, userIdExclude);
+        return this.users.findByEmailExcludingId(
+            UserMapper.lowerCased(primaryEmail)!,
+            userIdExclude,
+        );
     }
 
     public async findUserWithPassword(username: UserAuth): Promise<UserDTO> {
@@ -284,8 +287,8 @@ export class UserService {
         if (
             (
                 await this.userCommonService.findByUsernameOrEmail(
-                    data.username,
-                    data.primaryEmail,
+                    UserMapper.lowerCased(data.username)!,
+                    UserMapper.lowerCased(data.primaryEmail)!,
                 )
             ).length
         ) {

@@ -35,12 +35,14 @@ export class UserCommonService {
             );
         }
 
+        // Both are saved in lower case, so they must be compared that way.
+        const username = UserMapper.lowerCased(user.username)!;
         const userWithPrimaryMail = await this.findByUsernameOrEmail(
-            user.username,
-            user.primaryEmail,
+            username,
+            UserMapper.lowerCased(user.primaryEmail)!,
         );
         if (userWithPrimaryMail.length) {
-            if (userWithPrimaryMail[0].username == user.username) {
+            if (userWithPrimaryMail[0].username == username) {
                 throw new ErrorInformations(
                     UBSUsersErrorConsts.EXIST_USERNAME,
                     'User with that login is exist.',

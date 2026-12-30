@@ -514,6 +514,15 @@
         "tsConfigPath": "libs/users-core/tsconfig.lib.json"
       }
     },
+    "users-entity-sql": {
+      "type": "library",
+      "root": "libs/users-entity-sql",
+      "entryFile": "index",
+      "sourceRoot": "libs/users-entity-sql/src",
+      "compilerOptions": {
+        "tsConfigPath": "libs/users-entity-sql/tsconfig.lib.json"
+      }
+    },
     "users-entity-mongo": {
       "type": "library",
       "root": "libs/users-entity-mongo",

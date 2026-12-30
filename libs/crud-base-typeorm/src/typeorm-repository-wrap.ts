@@ -12,17 +12,21 @@ export interface SqlModel {
     id: string;
 }
 
+interface Persisted {
+    id: string;
+    columns: Record<string, string>;
+}
+
 /** TypeORM counterpart of `MongoRepositoryWrap`. */
 export class TypeormRepositoryWrap<
     MODEL extends SqlModel,
 > implements IRepositoryWrap<MODEL, string, Repository<MODEL>> {
-    /** Ids of the models that exist in the database, as they were loaded. */
-    private readonly persistedIds = new WeakMap<MODEL, string>();
+    /** The models that exist in the database, as they were loaded. */
+    private readonly persisted = new WeakMap<MODEL, Persisted>();
 
     constructor(
         protected readonly repository: Repository<MODEL>,
         private readonly options: {
-            relations?: string[];
             /** Uuids have no meaningful order, unlike Mongo ids. */
             defaultOrder?: FindOptionsOrder<MODEL>;
         } = {},
@@ -37,18 +41,43 @@ export class TypeormRepositoryWrap<
     async findOne(params: any): Promise<MODEL | null> {
         const found = await this.repository.findOne({
             where: params,
-            relations: this.options.relations,
         });
         return found && this.track(found);
     }
 
     /**
-     * The id never comes from the model: services copy it from client input,
-     * and TypeORM's `save` would overwrite the row that has that id.
+     * Inserts a new model, or writes the columns that were changed since the
+     * model was loaded. TypeORM's `save` is not used, because it writes the
+     * whole model: it would undo changes made by others in the meantime and
+     * bring a deleted row back.
+     *
+     * The id never comes from the model: services copy it from client input.
      */
     async saveModel(model: MODEL): Promise<MODEL> {
-        model.id = this.persistedIds.get(model) as string;
-        return this.track(await this.repository.save(model));
+        const persisted = this.persisted.get(model);
+        model.id = persisted?.id as string;
+        if (!persisted) {
+            await this.repository.insert(model as any);
+            return this.track(model);
+        }
+
+        const changes: Record<string, unknown> = {};
+        for (const [column, value] of Object.entries(this.snapshot(model))) {
+            if (value !== persisted.columns[column]) {
+                // TypeORM skips undefined; the column has to be emptied.
+                changes[column] = model[column] ?? null;
+            }
+        }
+        if (Object.keys(changes).length) {
+            const result = await this.repository.update(
+                persisted.id,
+                changes as any,
+            );
+            if (!result.affected) {
+                throw new Error('The record no longer exists');
+            }
+        }
+        return this.track(model);
     }
 
     async deleteById(id: string): Promise<void> {
@@ -67,7 +96,6 @@ export class TypeormRepositoryWrap<
     async find(params: any): Promise<MODEL[]> {
         const found = await this.repository.find({
             where: params,
-            relations: this.options.relations,
             order: this.order(),
         });
         return found.map((model) => this.track(model));
@@ -93,7 +121,6 @@ export class TypeormRepositoryWrap<
 
         const [content, total] = await this.repository.findAndCount({
             where,
-            relations: this.options.relations,
             order: this.order(sort),
             skip: pageIndex * take,
             take,
@@ -135,8 +162,29 @@ export class TypeormRepositoryWrap<
         return order as FindOptionsOrder<MODEL>;
     }
 
-    private track(model: MODEL): MODEL {
-        this.persistedIds.set(model, model.id);
+    /** Marks the model as stored. Empty columns become undefined, as in Mongo. */
+    protected track(model: MODEL): MODEL {
+        for (const { propertyName } of this.repository.metadata.columns) {
+            if (model[propertyName] === null) {
+                (model as Record<string, unknown>)[propertyName] = undefined;
+            }
+        }
+        this.persisted.set(model, {
+            id: model.id,
+            columns: this.snapshot(model),
+        });
         return model;
+    }
+
+    /** Serialized, so that changes inside arrays and objects are noticed. */
+    private snapshot(model: MODEL): Record<string, string> {
+        return Object.fromEntries(
+            this.repository.metadata.columns
+                .filter((column) => !column.isPrimary)
+                .map(({ propertyName }) => [
+                    propertyName,
+                    JSON.stringify(model[propertyName] ?? null),
+                ]),
+        );
     }
 }
