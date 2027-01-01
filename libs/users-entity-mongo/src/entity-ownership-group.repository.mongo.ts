@@ -86,15 +86,20 @@ export class MongoEntityOwnershipGroupRepository implements IEntityOwnershipGrou
     }
 
     async findByMember(userId: string, requestedCapabilities?: number[][]) {
-        const capabilities = requestedCapabilities?.length
-            ? {
-                  $or: requestedCapabilities.map((c) => ({
-                      'userCapabilities.groupCapabilities': { $all: c },
-                  })),
-              }
-            : {};
+        if (!requestedCapabilities?.length) {
+            return this.model.find({ 'userCapabilities.userId': userId }).exec();
+        }
         return this.model
-            .find({ 'userCapabilities.userId': userId, ...capabilities })
+            .find({
+                userCapabilities: {
+                    $elemMatch: {
+                        userId,
+                        $or: requestedCapabilities.map((c) => ({
+                            groupCapabilities: { $all: c },
+                        })),
+                    },
+                },
+            })
             .exec();
     }
 

@@ -47,10 +47,8 @@ export interface IEntityOwnershipGroupRepository {
     /** Groups having any of these users as members. */
     findByAnyMember(userIds: string[]): Promise<IEntityOwnershipGroupModel[]>;
     /**
-     * Groups where the user is a member and some member holds one of the
-     * group capability sets. NOTE: kept as before: the capability check is not
-     * tied to the user's own membership entry, and an empty inner list
-     * matches nothing.
+     * Groups where `userId` is a member and holds one of the requested group
+     * capability sets (an empty inner list matches nothing).
      */
     findByMember(
         userId: string,

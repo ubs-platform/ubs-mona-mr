@@ -98,7 +98,7 @@ export class EntityOwnershipGroupMicroserviceController {
         requestedCapabilities?: number[][];
     }): Promise<EntityOwnershipGroupCommonDTO[]> {
         return this.cacheman.getOrCallAsync(
-            `eog-searchByUserId ${searchParams.userId}`,
+            `eog-searchByUserId ${searchParams.userId} ${JSON.stringify(searchParams.requestedCapabilities)}`,
             () =>
                 this.eogService.searchByUserId(
                     searchParams.userId,

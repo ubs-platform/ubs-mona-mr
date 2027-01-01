@@ -682,6 +682,32 @@ describe.each(databases)('ownerships in %s', (dbName, url, open) => {
             expect(await teams.searchByUserId(owner.id, [[EDIT]])).toEqual([]);
         });
 
+        it('matches requested group capabilities against the queried member only', async () => {
+            const [owner, member] = [
+                await addUser('owner'),
+                await addUser('member'),
+            ];
+            const team = await newTeam(owner);
+            await teams.addUserCapability(team, {
+                userId: member.id,
+                groupCapabilities: [VIEW],
+                entityCapabilities: [],
+            } as any);
+
+            expect(await teams.searchByUserId(member.id)).toHaveLength(1);
+            expect(
+                await teams.searchByUserId(member.id, [[VIEW]]),
+            ).toHaveLength(1);
+            expect(await teams.searchByUserId(member.id, [[OWNER]])).toEqual(
+                [],
+            );
+            expect(await teams.searchByUserId(member.id, [[]])).toEqual([]);
+            expect(
+                await teams.searchByUserId(owner.id, [[OWNER]]),
+            ).toHaveLength(1);
+            expect(await teams.searchByUserId(owner.id, [[VIEW]])).toEqual([]);
+        });
+
         it('deletes a team with its members', async () => {
             const owner = await addUser('owner');
             const team = await newTeam(owner, VIEW);

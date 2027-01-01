@@ -130,8 +130,10 @@ export class SqlEntityOwnershipGroupRepository
             requestedCapabilities.some(
                 (all) =>
                     all?.length &&
-                    group.userCapabilities.some((m) =>
-                        all.every((c) => m.groupCapabilities.includes(c)),
+                    group.userCapabilities.some(
+                        (m) =>
+                            m.userId === userId &&
+                            all.every((c) => m.groupCapabilities.includes(c)),
                     ),
             ),
         );
