@@ -195,10 +195,16 @@
     "multer": "^2.5.0",
     "nodemailer": "$nodemailer",
     "mailparser": "^3.12.4",
+    "typeorm": {
+      "mongodb": "^7.9.1"
+    },
     "@nestjs-modules/mailer": {
       "glob": "^15.0.9"
     },
     "@nestjs/cli": {
+      "minimatch": "^11.0.19"
+    },
+    "@swc/cli": {
       "minimatch": "^11.0.19"
     }
   }
