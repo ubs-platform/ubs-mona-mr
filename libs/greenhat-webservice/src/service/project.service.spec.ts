@@ -1,4 +1,5 @@
 import { of } from 'rxjs';
+import { MongoDocProjectRepository } from '@ubs-platform/greenhat-entity-mongo';
 import { ProjectService } from './project.service';
 
 describe('ProjectService', () => {
@@ -9,7 +10,10 @@ describe('ProjectService', () => {
       searchOwnershipEntityIdsByUser: jest.fn().mockReturnValue(of([])),
     } as any;
 
-    const service = new ProjectService(projectModel, eoService);
+    const service = new ProjectService(
+      new MongoDocProjectRepository(projectModel),
+      eoService,
+    );
 
     await service.afterCreate(
       { _id: 'project-1', slug: 'p1', title: 'Project 1' },
@@ -53,7 +57,10 @@ describe('ProjectService', () => {
       searchOwnershipEntityIdsByUser: jest.fn().mockReturnValue(of([])),
     } as any;
 
-    const service = new ProjectService(projectModel, eoService);
+    const service = new ProjectService(
+      new MongoDocProjectRepository(projectModel),
+      eoService,
+    );
 
     const out = await service.remove('project-1', { id: 'user-2' } as any);
 

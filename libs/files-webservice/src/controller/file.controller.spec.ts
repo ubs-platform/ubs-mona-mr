@@ -18,6 +18,7 @@ jest.mock('@ubs-platform/users-microservice-helper', () => {
         UserIntercept: class UserIntercept {},
         JwtAuthGuard: class JwtAuthGuard {},
         CurrentUser: createParamDecorator(() => undefined),
+        ApiKeyAccess: () => () => undefined,
     };
 });
 

@@ -127,8 +127,12 @@
     "rootDir": ".",
     "testRegex": ".*\\.spec\\.ts$",
     "transform": {
+      "/node_modules/.+\\.m?js$": "<rootDir>/tools/jest-esm-transformer.js",
       "^.+\\.(t|j)s$": "ts-jest"
     },
+    "transformIgnorePatterns": [
+      "/node_modules/(?!(.+/node_modules/)?((@nestjs|cookie|http-proxy-middleware|httpxy|is-plain-obj|path-to-regexp)/|mongodb/lib/runtime_adapters))"
+    ],
     "collectCoverageFrom": [
       "**/*.(t|j)s"
     ],

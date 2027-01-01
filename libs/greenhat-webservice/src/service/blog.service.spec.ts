@@ -1,4 +1,5 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
+import { MongoDocBlogPostRepository } from '@ubs-platform/greenhat-entity-mongo';
 import { BlogService } from './blog.service';
 
 const admin = { id: 'admin-1', roles: ['ADMIN'] } as any;
@@ -67,7 +68,7 @@ describe('BlogService', () => {
   beforeEach(() => {
     const m = createModel();
     store = m.store;
-    service = new BlogService(m.model);
+    service = new BlogService(new MongoDocBlogPostRepository(m.model));
   });
 
   it('creates a draft with a timestamp slug when slug is missing', async () => {

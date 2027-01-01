@@ -1,4 +1,8 @@
 import { of } from 'rxjs';
+import {
+  MongoDocArticleRepository,
+  MongoDocProjectRepository,
+} from '@ubs-platform/greenhat-entity-mongo';
 import { DocumentService } from './document.service';
 
 const user = {
@@ -44,7 +48,11 @@ describe('DocumentService', () => {
       hasOwnership: jest.fn().mockReturnValue(of({ userId: 'user-1' })),
     } as any;
 
-    const service = new DocumentService(articleModel, projectModel, eoService);
+    const service = new DocumentService(
+      new MongoDocArticleRepository(articleModel),
+      new MongoDocProjectRepository(projectModel),
+      eoService,
+    );
 
     const out = await service.listDocuments({ projectId: 'project-1' }, user);
 
@@ -99,7 +107,11 @@ describe('DocumentService', () => {
       hasOwnership: jest.fn().mockReturnValue(of({ userId: 'user-1' })),
     } as any;
 
-    const service = new DocumentService(articleModel, projectModel, eoService);
+    const service = new DocumentService(
+      new MongoDocArticleRepository(articleModel),
+      new MongoDocProjectRepository(projectModel),
+      eoService,
+    );
 
     const out = await service.listDocuments(
       { projectId: 'project-1', parentId: 'parent-1' },
@@ -134,7 +146,11 @@ describe('DocumentService', () => {
       hasOwnership: jest.fn().mockReturnValue(of({ userId: 'user-1' })),
     } as any;
 
-    const service = new DocumentService(articleModel, projectModel, eoService);
+    const service = new DocumentService(
+      new MongoDocArticleRepository(articleModel),
+      new MongoDocProjectRepository(projectModel),
+      eoService,
+    );
 
     const preview = await service.previewRecursiveRemove('root-1', user);
 
